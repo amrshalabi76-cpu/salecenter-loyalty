@@ -1,0 +1,54 @@
+'use strict';
+// Keeps Apple + Google wallet cards in sync with the database.
+const db = require('./db');
+const core = require('./core');
+const settings = require('./settings');
+const apple = require('./apple');
+const google = require('./google');
+
+const pending = new Map(); // customerId -> info (debounced per customer)
+let timer = null;
+
+function queue(c, info = {}) {
+  const prev = pending.get(c.id) || {};
+  pending.set(c.id, { completed: prev.completed || info.completed, type: info.type });
+  if (!timer) timer = setTimeout(flush, 300);
+}
+
+async function flush() {
+  timer = null;
+  const jobs = [...pending.entries()];
+  pending.clear();
+  const s = settings.getAll();
+  for (const [id, info] of jobs) {
+    const c = core.byId(id);
+    if (!c) continue;
+    try {
+      await apple.notify(c.serial);
+    } catch (e) { console.warn('[wallet] apple', e.message); }
+    try {
+      const notify = info.completed ? { header: 'هديتك جاهزة! 🎁', body: settings.fill(s.rewardReadyMessage, s, c) } : null;
+      await google.updateObject(c, { notify });
+    } catch (e) { console.warn('[wallet] google', e.message); }
+  }
+}
+
+core.bus.on('changed', (c, info) => queue(c, info));
+core.bus.on('deleted', c => { google.expireObject(c).catch(() => { }); apple.notify(c.serial).catch(() => { }); });
+
+// Settings changed: every card must be regenerated.
+async function refreshAll({ promo } = {}) {
+  db.prepare(`UPDATE customers SET updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')`).run();
+  const result = { apple: null, google: null };
+  try { result.apple = await apple.notifyAll(); } catch (e) { result.apple = { error: e.message }; }
+  try {
+    await google.syncClass();
+    if (promo) result.google = await google.broadcast(promo.header, promo.body);
+    // Update Google objects in the background (only those that saved the card).
+    const ids = db.prepare('SELECT id FROM customers WHERE wallet_google=1').all();
+    (async () => { for (const { id } of ids) { const c = core.byId(id); if (c) await google.updateObject(c).catch(() => { }); } })();
+  } catch (e) { result.google = { error: e.message }; }
+  return result;
+}
+
+module.exports = { refreshAll, flush };

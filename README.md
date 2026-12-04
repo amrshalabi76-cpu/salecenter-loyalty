@@ -1,0 +1,153 @@
+# نظام ولاء سيل سنتر · Sale Center Loyalty
+
+بطاقة أختام رقمية للزبائن على **Apple Wallet** و**Google Wallet**، مع:
+- شاشة كاشير بتشتغل مع ماسح الباركود.
+- لوحة تحكم بتقدر تعدّل منها الجوائز والقواعد.
+
+---
+
+## كيف بيشتغل النظام
+
+1. **التسجيل:** الزبون بيصوّر كود البوستر عند الكاونتر (`/poster`)، وبيكتب اسمه ورقمه، وبيضيف البطاقة للـ Wallet.
+2. **الختم:** الكاشير بيمسح الكود عن شاشة جوال الزبون بالماسح، وبيضغط «+ أضف ختم».
+3. **تحديث البطاقة:** البطاقة بتتحدث لحالها على جوال الزبون، وبيوصله إشعار «باقيلك ختمين للهدية».
+4. **الهدية:** لما يكمّل الأختام بتصير الهدية جاهزة، والكاشير بيضغط «سلّم الهدية».
+5. **إشعار القرب:** لما الزبون يمر جنب المحل، بيطلع إشعار البطاقة على شاشة القفل.
+6. **العروض:** من لوحة التحكم بتقدر تبعت عرض لكل الزبائن، وبيوصلهم كإشعار.
+
+| الصفحة | الرابط | لمين |
+|---|---|---|
+| تسجيل زبون | `/join` | الزبون (من كود البوستر) |
+| بطاقة الزبون | `/c/<token>` | الزبون (فيها زر Apple/Google Wallet) |
+| الكاشير | `/cashier` | الموظف (برمز PIN) |
+| لوحة التحكم | `/admin` | المدير (بكلمة سر) |
+| بوستر الكاونتر | `/poster` | للطباعة |
+
+### شو بتقدر تعدّل من لوحة التحكم
+- **الجوائز والقواعد:**
+  - اسم الهدية وقيمتها ووصفها.
+  - عدد الأختام المطلوبة للهدية (2 لـ 12).
+  - أقل قيمة فاتورة للختم.
+  - عدد الأختام لكل شراء، والحد اليومي للزبون.
+  - أختام هدية عند التسجيل.
+  - مدة التراجع المسموحة للكاشير.
+  - كل تعديل بيتحدّث على بطاقات كل الزبائن تلقائياً.
+- **الرسائل:**
+  - نص إشعار القرب من المحل.
+  - نص إشعار جهوزية الهدية.
+  - الشروط.
+  - إرسال عرض لكل الزبائن.
+- **الزبائن:**
+  - بحث، وتعديل البيانات، وتعديل الرصيد يدوياً.
+  - تسليم هدية، وحذف زبون.
+  - إرسال رابط البطاقة على واتساب.
+  - تنزيل قائمة الزبائن كملف Excel.
+- **الفروع:** موقع كل فرع (للإشعار لما الزبون يقرب)، وفي زر «استخدم موقعي الحالي».
+- **السجل:** كل عملية، مين عملها ومتى.
+- **الإعدادات:** اسم المحل، طرق التواصل، رمز الكاشير، البوستر، وحالة الربط مع Apple وGoogle.
+
+### حماية من التلاعب
+- كل زبون بياخد ختم واحد باليوم كحد أقصى. الحد قابل للتعديل، والمدير بس بيقدر يتجاوزه.
+- الكاشير بيقدر يتراجع عن آخر عملية بس، وخلال 10 دقائق (المدة قابلة للتعديل).
+- كل عملية متسجلة باسم الموظف.
+- رقم الجوال ما بيتكرر. لو حدا حاول يسجل برقم موجود، ما بتنفتح بطاقة الزبون الأصلي.
+
+---
+
+## التشغيل خطوة بخطوة
+
+### 1) السيرفر والدومين
+النظام لازم يكون على سيرفر عليه **https**، لأن Apple ما بتحدّث البطاقات بدونه.
+
+- **الأسهل:** سيرفر VPS صغير، تكلفته تقريباً 5$ بالشهر (مثل Hetzner أو DigitalOcean)، عليه Docker.
+- **الدومين:** دومين فرعي مثل `loyalty.salecenter.ps`، بسجل A بيأشّر على عنوان السيرفر.
+- **شهادة https:** ركّب **Caddy** قدام النظام، وهو بيعمل الشهادة لحاله:
+
+```
+# /etc/caddy/Caddyfile
+loyalty.salecenter.ps {
+  reverse_proxy 127.0.0.1:3000
+}
+```
+
+بعدها جهّز ملف الإعدادات وشغّل النظام:
+
+```bash
+cp .env.example .env     # عبّي القيم
+docker compose up -d --build
+```
+
+### 2) Apple Wallet (حساب Apple Developer بـ 99$ بالسنة)
+1. سجّل على [developer.apple.com](https://developer.apple.com/programs/) كمنظمة أو كفرد.
+2. روح على **Certificates, Identifiers & Profiles** ثم **Identifiers**، واعمل **Pass Type ID** جديد، مثلاً `pass.ps.salecenter.loyalty`.
+3. اعمل طلب شهادة على جهازك:
+   ```bash
+   openssl req -new -newkey rsa:2048 -nodes -keyout certs/signerKey.pem -out pass.csr -subj "/CN=Sale Center Pass"
+   ```
+4. افتح الـ Pass Type ID، واضغط **Create Certificate**، وارفع `pass.csr`، ونزّل `pass.cer`.
+5. حوّل الشهادة لـ PEM:
+   ```bash
+   openssl x509 -inform DER -in pass.cer -out certs/signerCert.pem
+   ```
+6. نزّل شهادة Apple الوسيطة **WWDR G4** من [apple.com/certificateauthority](https://www.apple.com/certificateauthority/) (الملف `AppleWWDRCAG4.cer`):
+   ```bash
+   openssl x509 -inform DER -in AppleWWDRCAG4.cer -out certs/wwdr.pem
+   ```
+7. عبّي `APPLE_PASS_TYPE_ID` و`APPLE_TEAM_ID` بملف `.env`. الـ Team ID موجود بأعلى صفحة الحساب.
+
+نفس الشهادة بتُستخدم لإرسال إشعارات التحديث (APNs)، فما في داعي لأي إشي إضافي.
+
+### 3) Google Wallet (مجاني)
+1. ادخل على [pay.google.com/business/console](https://pay.google.com/business/console)، واعمل حساب **Google Wallet API**، وخذ **Issuer ID**.
+2. من [console.cloud.google.com](https://console.cloud.google.com):
+   1. اعمل مشروع.
+   2. فعّل **Google Wallet API**.
+   3. اعمل **Service account**.
+   4. نزّل مفتاح JSON وحطه في `certs/google-service-account.json`.
+3. ارجع لكونسول Google Wallet. من **Users**، أضف إيميل الـ service account بصلاحية **Developer**.
+4. عبّي `GOOGLE_ISSUER_ID` بملف `.env`.
+5. بالبداية الحساب بيكون **Demo mode**: بس الإيميلات اللي بتضيفها كـ test users بتقدر تحفظ البطاقة. اطلب **Publishing access** من الكونسول لحتى يشتغل لكل الناس. المراجعة بتاخد كم يوم.
+
+### 4) أول تشغيل
+1. افتح `/admin` وادخل بكلمة السر `ADMIN_PASSWORD`.
+2. من **الإعدادات** حدد **رمز الكاشير**، وعبّي أرقام التواصل.
+3. من **الجوائز والقواعد** حدد الهدية وعدد الأختام.
+4. من **الفروع والموقع** حط موقع المحل. أسهل طريقة: افتح الصفحة وانت بالمحل، واضغط «استخدم موقعي الحالي».
+5. اطبع البوستر من `/poster`، وحطه عند الكاشير.
+
+### 5) جهاز الكاشير
+- افتح `/cashier` على كمبيوتر الكاشير، وادخل باسم الموظف والرمز.
+- **ماسح الباركود** بيشتغل مباشرة: امسح كود الزبون والنظام بيلقاه لحاله، حتى لو لغة الكيبورد عربي.
+- **قارئ NFC:**
+  1. افتح الزبون واضغط «ربط بطاقة NFC».
+  2. قرّب البطاقة من القارئ.
+  3. بعد الربط، بطاقة الـ NFC بتشتغل بدل الكود.
+- **بدون ماسح:** من التابلت أو الجوال بتقدر تستخدم «مسح بالكاميرا».
+
+### 6) النسخ الاحتياطي
+كل البيانات موجودة بملف واحد: `data/loyalty.db`. اعمل نسخة يومية:
+```bash
+0 3 * * * /path/to/loyalty-server/scripts-backup.sh
+```
+
+---
+
+## English (developer notes)
+
+- **Stack:** Node.js 22, Express 5, SQLite (better-sqlite3), sharp, passkit-generator, google-auth-library.
+  - No build step; the frontend is plain HTML/JS in `public/`.
+- **Code layout:** `src/`
+  - `core.js`: stamp, redeem and undo logic, with snapshots.
+  - `settings.js`: admin-editable settings, validated and clamped.
+  - `apple.js`: pkpass generation, the PassKit web service and APNs push.
+  - `google.js`: loyalty class/object, save JWT, PATCH updates and `addMessage`.
+  - `wallet.js`: debounced sync of both wallets on every change.
+- **Apple web service:** mounted at `/wallet/apple/v1/...`. `webServiceURL` is only written when `PUBLIC_URL` is https.
+- **Tests:** `npm test` (node:test + supertest).
+  - Throwaway certificates are generated with openssl.
+  - The pkpass signature is checked.
+  - APNs is mocked with a local HTTP/2 server; the Google API client is stubbed.
+- **Scanner input:**
+  - Global keystroke buffer: fast bursts that end with Enter.
+  - Normalises Arabic-Indic digits and Arabic-layout hex letters for NFC UIDs.
+  - Matches on 8-digit code, NFC UID, phone or card URL.

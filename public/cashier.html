@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1E1F23">
+<meta name="robots" content="noindex">
+<title>الكاشير · سيل سنتر</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/img/icon-64.png">
+<link rel="apple-touch-icon" href="/img/icon-180.png">
+<link rel="stylesheet" href="/static/app.css">
+<style>
+  body{min-height:100vh}
+  header{background:var(--char);color:#fff;padding:14px 18px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+  header img{height:22px}
+  header .who{font-size:13px;color:var(--or)}
+  .layout{max-width:1100px;margin:0 auto;padding:18px;display:grid;grid-template-columns:1.1fr .9fr;gap:18px}
+  @media (max-width:820px){.layout{grid-template-columns:1fr}}
+  .scanbar{background:var(--char);color:#fff;border-radius:18px;padding:18px}
+  .scanbar .row{display:flex;gap:10px}
+  .scanbar .input{flex:1;background:var(--char2);border-color:var(--char3);color:#fff;font-size:18px}
+  .scanstate{display:flex;align-items:center;gap:8px;font-size:14px;margin-top:12px;opacity:.9}
+  .led{width:10px;height:10px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 4px rgba(31,157,85,.25)}
+  .led.wait{background:var(--or);box-shadow:0 0 0 4px rgba(244,140,6,.25)}
+  #video{width:100%;max-height:320px;border-radius:14px;margin-top:12px;background:#000;object-fit:cover}
+  .cust{margin-top:18px}
+  .cust .top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+  .cust .nm{font-size:22px;font-weight:800}
+  .cust .dots{margin:16px 0 10px;max-width:440px}
+  .cust .status{font-size:16px;font-weight:600}
+  .cust .status.ready{color:var(--or);font-weight:800;font-size:18px}
+  .actions{display:grid;gap:10px;margin-top:16px}
+  .actions .btn{height:60px;font-size:19px}
+  .amount{display:flex;gap:10px;align-items:center;margin-top:14px}
+  .amount .input{max-width:180px;font-size:18px}
+  .tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+  .empty{text-align:center;padding:40px 10px;color:var(--mut)}
+  .empty img{width:90px;opacity:.15;display:block;margin:0 auto 12px}
+  .log li{display:flex;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}
+  .log{list-style:none;margin:0;padding:0}
+  .match{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+  .login{max-width:380px;margin:60px auto;padding:0 18px}
+  dialog{border:0;border-radius:18px;padding:22px;width:min(420px,92vw)}
+  dialog::backdrop{background:rgba(0,0,0,.5)}
+  .flash{animation:flash .6s}
+  @keyframes flash{0%{box-shadow:0 0 0 0 rgba(244,140,6,.7)}100%{box-shadow:0 0 0 22px rgba(244,140,6,0)}}
+</style>
+</head>
+<body>
+<header>
+  <img src="/assets/logo-h-orange.png" alt="Sale Center">
+  <div style="display:flex;align-items:center;gap:12px">
+    <span class="who" id="who"></span>
+    <button class="btn sm ghost hidden" id="logout" style="color:#fff">خروج</button>
+  </div>
+</header>
+
+<section id="loginView" class="login hidden">
+  <form class="card" id="loginForm">
+    <h2 style="margin-bottom:16px">دخول الكاشير</h2>
+    <div class="field"><label for="lname">اسمك</label><input class="input" id="lname" maxlength="30" autocomplete="name" placeholder="مثلاً: أحمد"></div>
+    <div class="field"><label for="lpin">رمز الكاشير</label><input class="input ltr" id="lpin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="8" style="text-align:right"></div>
+    <p class="err" id="lerr" role="alert"></p>
+    <button class="btn block">دخول</button>
+    <p class="mut" style="font-size:13px;margin:14px 0 0">المدير؟ <a href="/admin">لوحة التحكم</a></p>
+  </form>
+</section>
+
+<main id="app" class="layout hidden">
+  <div>
+    <div class="scanbar">
+      <form class="row" id="scanForm" autocomplete="off">
+        <input class="input ltr" id="scanInput" placeholder="امسح الكود أو اكتب الرقم / الجوال" aria-label="كود الزبون" style="text-align:right">
+        <button class="btn" type="submit">بحث</button>
+      </form>
+      <div class="scanstate"><span class="led" id="led"></span><span id="scanMsg">الماسح جاهز. وجّهه على كود الزبون.</span></div>
+      <div class="tools">
+        <button class="btn sm ghost" id="camBtn" type="button" style="color:#fff">📷 مسح بالكاميرا</button>
+        <button class="btn sm ghost" id="newBtn" type="button" style="color:#fff">+ زبون جديد</button>
+      </div>
+      <video id="video" class="hidden" playsinline muted></video>
+      <canvas id="canvas" hidden></canvas>
+    </div>
+
+    <div class="card cust" id="custCard">
+      <div class="empty" id="empty"><img src="/assets/logo-stack-dark.png" alt="">امسح كود زبون لتبلّش</div>
+      <div id="matches" class="hidden"></div>
+      <div id="cust" class="hidden">
+        <div class="top">
+          <div>
+            <div class="nm" id="cName"></div>
+            <div class="mut ltr num" id="cPhone" style="text-align:right"></div>
+          </div>
+          <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
+            <span class="pill" id="cCount"></span>
+            <span class="pill gray" id="cVisits"></span>
+          </div>
+        </div>
+        <div class="dots" id="cDots"></div>
+        <div class="status" id="cStatus"></div>
+        <div class="amount" id="amountRow">
+          <label for="amount" style="font-weight:700">قيمة الفاتورة ₪</label>
+          <input class="input ltr num" id="amount" inputmode="decimal" placeholder="اختياري">
+        </div>
+        <div class="actions">
+          <button class="btn" id="stampBtn">+ أضف ختم</button>
+          <button class="btn dark hidden" id="redeemBtn"></button>
+          <button class="btn ghost" id="undoBtn" disabled>تراجع عن آخر عملية</button>
+        </div>
+        <div class="tools">
+          <button class="btn sm ghost" id="waBtn">📲 ابعت رابط البطاقة واتساب</button>
+          <button class="btn sm ghost" id="nfcBtn">ربط بطاقة NFC</button>
+        </div>
+        <p class="mut" id="cNotes" style="font-size:13px"></p>
+      </div>
+    </div>
+  </div>
+
+  <aside class="card">
+    <h3 style="margin-bottom:8px">آخر العمليات (24 ساعة)</h3>
+    <ul class="log" id="log"></ul>
+  </aside>
+</main>
+
+<dialog id="newDlg">
+  <form id="newForm" method="dialog">
+    <h3 style="margin-bottom:14px">تسجيل زبون جديد</h3>
+    <div class="field"><label for="nName">الاسم</label><input class="input" id="nName" maxlength="40" required></div>
+    <div class="field"><label for="nPhone">الجوال</label><input class="input ltr" id="nPhone" type="tel" inputmode="tel" required style="text-align:right"></div>
+    <p class="err" id="nErr"></p>
+    <div style="display:flex;gap:10px"><button class="btn" id="nSave" value="save">سجّل</button><button class="btn ghost" value="cancel" formnovalidate>إلغاء</button></div>
+  </form>
+</dialog>
+
+<script src="/vendor/jsQR.js"></script>
+<script src="/static/common.js"></script>
+<script src="/static/cashier.js"></script>
+</body>
+</html>

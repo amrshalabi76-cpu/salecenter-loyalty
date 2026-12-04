@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1E1F23">
+<meta name="robots" content="noindex">
+<title>بطاقتي · سيل سنتر</title>
+<link rel="icon" href="/img/icon-64.png">
+<link rel="apple-touch-icon" href="/img/icon-180.png">
+<link rel="stylesheet" href="/static/app.css">
+<style>
+  body{min-height:100vh;padding:20px 16px 40px}
+  .wrap{max-width:420px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+  .pass{background:var(--char);color:#fff;border-radius:22px;overflow:hidden;box-shadow:0 18px 40px rgba(0,0,0,.35)}
+  .pass-top{display:flex;justify-content:space-between;align-items:center;padding:18px 18px 12px}
+  .pass-top img{height:26px}
+  .pass-top .lbl{font-size:11px;color:var(--or);font-weight:700;text-align:left}
+  .pass-top .val{font-size:22px;font-weight:800;text-align:left}
+  .pass .dots{padding:14px 18px;background:#1A1B1F}
+  .pass-mid{display:flex;justify-content:space-between;padding:14px 18px 4px;gap:10px}
+  .pass-mid .lbl{font-size:11px;color:var(--or);font-weight:700}
+  .pass-mid .val{font-size:16px;font-weight:700}
+  .status{padding:4px 18px 16px;font-size:15px}
+  .status.ready{color:var(--or);font-weight:800;font-size:17px}
+  .qrbox{background:#fff;margin:0 18px 18px;border-radius:16px;padding:16px;text-align:center;color:var(--char)}
+  .qrbox img{width:210px;height:210px;display:block;margin:0 auto}
+  .qrbox .code{font-size:20px;font-weight:800;letter-spacing:3px;margin-top:6px}
+  .wbtn{display:flex;align-items:center;justify-content:center;gap:10px;height:54px;border-radius:14px;background:#000;color:#fff;font-weight:700;font-size:16px;text-decoration:none;border:1px solid #444}
+  .wbtn svg{width:22px;height:22px}
+  .info h3{font-size:15px;margin-bottom:4px}
+  .info p{margin:0 0 12px;font-size:14.5px;white-space:pre-line}
+  .contact a{display:inline-block;margin-inline-end:14px;font-weight:700}
+</style>
+</head>
+<body class="dark">
+<div class="wrap">
+  <div id="loading" class="mut" style="text-align:center;padding:40px">جاري التحميل…</div>
+  <div id="notfound" class="card hidden" style="text-align:center">
+    <p>ما لقينا البطاقة. ممكن الرابط ناقص.</p>
+    <a class="btn" href="/join">سجّل بطاقة جديدة</a>
+  </div>
+  <section id="main" class="hidden">
+    <div class="pass" aria-label="بطاقة الولاء">
+      <div class="pass-top">
+        <img src="/assets/logo-h-orange.png" alt="Sale Center">
+        <div><div class="lbl">الأختام</div><div class="val num ltr" id="count">0/6</div></div>
+      </div>
+      <div class="dots" id="dots"></div>
+      <div class="pass-mid">
+        <div><div class="lbl">الاسم</div><div class="val" id="name"></div></div>
+        <div style="text-align:left"><div class="lbl">الهدية</div><div class="val" id="reward"></div></div>
+      </div>
+      <div class="status" id="status"></div>
+      <div class="qrbox">
+        <img id="qr" alt="كود البطاقة">
+        <div class="code num ltr" id="code"></div>
+        <div class="mut" style="font-size:13px;color:var(--mut)">اعرض هاد الكود للكاشير</div>
+      </div>
+    </div>
+
+    <div id="wallets" style="display:flex;flex-direction:column;gap:10px;margin-top:16px">
+      <a class="wbtn hidden" id="apple" href="#">
+        <svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M16.4 12.6c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.9-3.5.9s-1.8-.9-3-.8c-1.5 0-3 .9-3.8 2.3-1.6 2.8-.4 7 1.2 9.3.8 1.1 1.7 2.4 2.9 2.3 1.2 0 1.6-.7 3-.7s1.8.7 3 .7c1.3 0 2.1-1.1 2.8-2.3.9-1.3 1.3-2.6 1.3-2.6s-2.5-1-2.5-3.8zM14.1 5.8c.6-.8 1.1-1.8 1-2.9-.9 0-2.1.6-2.7 1.4-.6.7-1.1 1.8-1 2.8 1 .1 2.1-.5 2.7-1.3z"/></svg>
+        أضف إلى Apple Wallet
+      </a>
+      <a class="wbtn hidden" id="google" href="#">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3z"/><path fill="#34A853" d="M12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22z"/><path fill="#FBBC05" d="M6.4 14c-.2-.6-.3-1.3-.3-2s.1-1.4.3-2V7.4H3.1a10 10 0 0 0 0 9.2L6.4 14z"/><path fill="#EA4335" d="M12 6c1.5 0 2.8.5 3.8 1.5l2.9-2.9A10 10 0 0 0 3.1 7.4L6.4 10C7.2 7.8 9.4 6 12 6z"/></svg>
+        أضف إلى Google Wallet
+      </a>
+      <p class="mut hidden" id="walletHint" style="font-size:13px;text-align:center;margin:0">احفظ هالصفحة على شاشة جوالك عشان توصلها بسرعة.</p>
+    </div>
+
+    <div class="card info" style="margin-top:16px">
+      <h3>آخر العروض</h3><p id="promo"></p>
+      <h3>كيف بتشتغل؟</h3><p id="how"></p>
+      <h3>الشروط</h3><p id="terms" class="mut"></p>
+      <div class="contact" id="contact"></div>
+    </div>
+  </section>
+</div>
+<script src="/static/common.js"></script>
+<script src="/static/card.js"></script>
+</body>
+</html>

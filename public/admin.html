@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1E1F23">
+<meta name="robots" content="noindex">
+<title>لوحة التحكم · سيل سنتر</title>
+<link rel="icon" href="/img/icon-64.png">
+<link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/static/admin.css">
+</head>
+<body>
+<section id="loginView" class="login hidden">
+  <form class="card" id="loginForm">
+    <img src="/assets/logo-h-orange.png" alt="Sale Center" style="height:26px;margin-bottom:18px">
+    <h2 style="margin-bottom:16px">لوحة التحكم</h2>
+    <div class="field"><label for="lpass">كلمة سر المدير</label><input class="input" id="lpass" type="password" autocomplete="current-password"></div>
+    <p class="err" id="lerr" role="alert"></p>
+    <button class="btn block">دخول</button>
+  </form>
+</section>
+
+<div id="app" class="shell hidden">
+  <aside class="side">
+    <img src="/assets/logo-h-orange.png" alt="Sale Center" class="brand">
+    <nav id="nav">
+      <button data-tab="home" class="on">الرئيسية</button>
+      <button data-tab="rewards">الجوائز والقواعد</button>
+      <button data-tab="messages">الرسائل والعروض</button>
+      <button data-tab="customers">الزبائن</button>
+      <button data-tab="branches">الفروع والموقع</button>
+      <button data-tab="log">السجل</button>
+      <button data-tab="setup">الإعدادات</button>
+    </nav>
+    <div class="side-foot">
+      <a href="/cashier" class="btn sm block">شاشة الكاشير</a>
+      <button class="btn sm ghost block" id="logout" style="color:#fff;margin-top:8px">خروج</button>
+    </div>
+  </aside>
+
+  <main class="content">
+    <!-- HOME -->
+    <section data-view="home">
+      <h1>الرئيسية</h1>
+      <div class="tiles" id="tiles"></div>
+      <div class="grid2">
+        <div class="card">
+          <div class="chart-head"><h3>الأختام آخر 30 يوم</h3><button class="btn sm ghost" id="chartTableBtn">عرض كجدول</button></div>
+          <div id="chart" class="chart" role="img" aria-label="عدد الأختام اليومي"></div>
+          <div id="chartTable" class="hidden"></div>
+        </div>
+        <div class="card">
+          <h3>زبائن قريبين من الهدية</h3>
+          <p class="mut" style="margin:2px 0 8px;font-size:13px">ممكن تبعتلهم تذكير على واتساب</p>
+          <ul class="list" id="near"></ul>
+        </div>
+      </div>
+      <div class="card" id="walletStatus" style="margin-top:18px"></div>
+    </section>
+
+    <!-- REWARDS -->
+    <section data-view="rewards" class="hidden">
+      <h1>الجوائز والقواعد</h1>
+      <p class="mut lead">أي تعديل هون بيتحدّث تلقائياً على بطاقات كل الزبائن في Apple Wallet وGoogle Wallet.</p>
+      <div class="grid2">
+        <form class="card" id="rewardForm">
+          <h3>الهدية</h3>
+          <div class="field"><label for="rewardTitle">اسم الهدية (بيظهر على البطاقة)</label><input class="input" id="rewardTitle" name="rewardTitle" maxlength="60" required><small>مثلاً: خصم 50 ₪، جرابات هدية، شنطة رياضية</small></div>
+          <div class="row2">
+            <div class="field"><label for="rewardValue">قيمة الهدية ₪</label><input class="input ltr num" id="rewardValue" name="rewardValue" type="number" min="0" step="1"><small>للتقارير فقط</small></div>
+            <div class="field"><label for="stampsRequired">عدد الأختام للهدية</label><input class="input ltr num" id="stampsRequired" name="stampsRequired" type="number" min="2" max="12" required></div>
+          </div>
+          <div class="field"><label for="rewardDescription">وصف الهدية</label><textarea class="input" id="rewardDescription" name="rewardDescription" maxlength="1000"></textarea></div>
+
+          <h3 style="margin-top:8px">قواعد الأختام</h3>
+          <div class="row2">
+            <div class="field"><label for="minPurchase">أقل قيمة فاتورة للختم ₪</label><input class="input ltr num" id="minPurchase" name="minPurchase" type="number" min="0"><small>0 = أي شراء</small></div>
+            <div class="field"><label for="stampsPerVisit">أختام لكل شراء</label><input class="input ltr num" id="stampsPerVisit" name="stampsPerVisit" type="number" min="1" max="5"></div>
+          </div>
+          <div class="row2">
+            <div class="field"><label for="maxStampsPerDay">أقصى أختام للزبون باليوم</label><input class="input ltr num" id="maxStampsPerDay" name="maxStampsPerDay" type="number" min="0" max="20"><small>0 = بدون حد</small></div>
+            <div class="field"><label for="signupBonus">أختام هدية عند التسجيل</label><input class="input ltr num" id="signupBonus" name="signupBonus" type="number" min="0" max="5"></div>
+          </div>
+          <div class="field"><label for="undoMinutes">الكاشير بيقدر يتراجع خلال (دقيقة)</label><input class="input ltr num" id="undoMinutes" name="undoMinutes" type="number" min="0" max="1440"></div>
+          <div class="savebar"><button class="btn">حفظ وتحديث البطاقات</button><span class="mut" id="rewardSaved"></span></div>
+        </form>
+
+        <div>
+          <div class="preview-label mut">معاينة البطاقة</div>
+          <div class="pass" id="preview">
+            <div class="pass-top"><img src="/assets/logo-h-orange.png" alt=""><div><div class="lbl">الأختام</div><div class="val ltr num" id="pvCount">4/6</div></div></div>
+            <div class="dots" id="pvDots"></div>
+            <div class="pass-mid"><div><div class="lbl">الاسم</div><div class="val">محمد خالد</div></div><div style="text-align:left"><div class="lbl">الهدية</div><div class="val" id="pvReward"></div></div></div>
+            <div class="status" id="pvStatus"></div>
+          </div>
+          <div class="card" style="margin-top:14px">
+            <h3>معاينة الإشعار قرب المحل</h3>
+            <div class="notif"><img src="/img/icon-87.png" alt=""><div><b>سيل سنتر</b><p id="pvNear"></p></div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MESSAGES -->
+    <section data-view="messages" class="hidden">
+      <h1>الرسائل والعروض</h1>
+      <div class="grid2">
+        <form class="card" id="promoForm">
+          <h3>ابعت عرض لكل الزبائن</h3>
+          <p class="mut" style="font-size:13.5px">بيوصل إشعار على شاشة القفل لكل زبون عنده البطاقة بالـ Wallet، وبيظهر على ظهر البطاقة. (Google بيسمح بعدد محدود من الإشعارات باليوم.)</p>
+          <div class="field"><label for="promoText">نص العرض</label><textarea class="input" id="promoText" maxlength="500" required placeholder="مثلاً: خصم 20% على كل الأحذية هالويكند 🔥"></textarea></div>
+          <div class="savebar"><button class="btn">ابعت العرض</button><span class="mut" id="promoSaved"></span></div>
+        </form>
+        <form class="card" id="msgForm">
+          <h3>نصوص الإشعارات</h3>
+          <p class="mut" style="font-size:13px">بتقدر تستخدم: <code>{stamps}</code> الأختام، <code>{required}</code> المطلوب، <code>{remaining}</code> الباقي، <code>{reward}</code> الهدية، <code>{name}</code> الاسم، <code>{minPurchase}</code>، <code>{rule}</code> قاعدة الختم</p>
+          <div class="field"><label for="nearbyMessage">إشعار لما يقرب من المحل</label><textarea class="input" id="nearbyMessage" name="nearbyMessage" maxlength="200"></textarea><small>Apple بتعرض تقريباً أول 100 حرف</small></div>
+          <div class="field"><label for="rewardReadyMessage">إشعار لما تكون الهدية جاهزة</label><textarea class="input" id="rewardReadyMessage" name="rewardReadyMessage" maxlength="200"></textarea></div>
+          <div class="field"><label for="terms">الشروط</label><textarea class="input" id="terms" name="terms" maxlength="1000"></textarea></div>
+          <div class="savebar"><button class="btn">حفظ</button><span class="mut" id="msgSaved"></span></div>
+        </form>
+      </div>
+    </section>
+
+    <!-- CUSTOMERS -->
+    <section data-view="customers" class="hidden">
+      <div class="head-row"><h1>الزبائن <span class="mut" id="custTotal" style="font-size:16px"></span></h1>
+        <a class="btn sm ghost" href="/api/admin/export.csv">تنزيل Excel (CSV)</a></div>
+      <input class="input" id="custSearch" placeholder="ابحث بالاسم، الجوال أو الكود" style="max-width:420px;margin-bottom:14px">
+      <div class="card" style="padding:6px 12px;overflow-x:auto">
+        <table><thead><tr><th>الاسم</th><th>الجوال</th><th>الأختام</th><th>هدايا جاهزة</th><th>مستلمة</th><th>Wallet</th><th>آخر زيارة</th><th></th></tr></thead><tbody id="custRows"></tbody></table>
+      </div>
+      <div style="text-align:center;margin-top:12px"><button class="btn sm ghost hidden" id="custMore">عرض المزيد</button></div>
+    </section>
+
+    <!-- BRANCHES -->
+    <section data-view="branches" class="hidden">
+      <h1>الفروع والموقع</h1>
+      <p class="mut lead">لما الزبون يقرب من أي فرع، بيظهرله إشعار البطاقة على شاشة القفل. حط الإحداثيات من Google Maps (اضغط مطوّل على مكان المحل وانسخ الرقمين).</p>
+      <form class="card" id="branchForm" style="max-width:760px">
+        <div id="branchRows"></div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:6px">
+          <button class="btn sm ghost" type="button" id="addBranch">+ فرع</button>
+          <button class="btn sm ghost" type="button" id="hereBranch">📍 استخدم موقعي الحالي</button>
+        </div>
+        <div class="savebar" style="margin-top:16px"><button class="btn">حفظ الفروع</button><span class="mut" id="branchSaved"></span></div>
+      </form>
+    </section>
+
+    <!-- LOG -->
+    <section data-view="log" class="hidden">
+      <h1>السجل</h1>
+      <select class="input" id="logType" style="max-width:240px;margin-bottom:14px">
+        <option value="">كل العمليات</option><option value="stamp">أختام</option><option value="redeem">هدايا مستلمة</option><option value="join">تسجيل</option><option value="adjust">تعديلات</option><option value="unstamp">تراجعات</option><option value="promo">عروض</option><option value="settings">إعدادات</option>
+      </select>
+      <div class="card" style="padding:6px 12px;overflow-x:auto">
+        <table><thead><tr><th>الوقت</th><th>العملية</th><th>الزبون</th><th>الفاتورة</th><th>الموظف</th><th>ملاحظة</th></tr></thead><tbody id="logRows"></tbody></table>
+      </div>
+    </section>
+
+    <!-- SETUP -->
+    <section data-view="setup" class="hidden">
+      <h1>الإعدادات</h1>
+      <div class="grid2">
+        <form class="card" id="storeForm">
+          <h3>المحل</h3>
+          <div class="field"><label for="storeName">اسم المحل</label><input class="input" id="storeName" name="storeName" maxlength="60"></div>
+          <div class="field"><label for="programName">اسم البرنامج</label><input class="input" id="programName" name="programName" maxlength="60"></div>
+          <div class="row2">
+            <div class="field"><label for="phone">هاتف</label><input class="input ltr" id="phone" name="phone" style="text-align:right"></div>
+            <div class="field"><label for="whatsapp">واتساب</label><input class="input ltr" id="whatsapp" name="whatsapp" style="text-align:right"></div>
+          </div>
+          <div class="field"><label for="website">الموقع</label><input class="input ltr" id="website" name="website" style="text-align:right"></div>
+          <div class="field"><label for="instagram">إنستغرام</label><input class="input ltr" id="instagram" name="instagram" style="text-align:right"></div>
+          <div class="field"><label for="address">العنوان</label><input class="input" id="address" name="address"></div>
+          <div class="savebar"><button class="btn">حفظ</button><span class="mut" id="storeSaved"></span></div>
+        </form>
+        <div>
+          <form class="card" id="pinForm">
+            <h3>رمز الكاشير</h3>
+            <p class="mut" style="font-size:13.5px" id="pinState"></p>
+            <div class="field"><label for="cashierPin">رمز جديد (4-8 أرقام)</label><input class="input ltr" id="cashierPin" inputmode="numeric" maxlength="8" autocomplete="new-password" style="text-align:right"></div>
+            <div class="savebar"><button class="btn">تغيير الرمز</button><span class="mut" id="pinSaved"></span></div>
+          </form>
+          <div class="card" style="margin-top:18px">
+            <h3>بوستر الكاونتر</h3>
+            <p class="mut" style="font-size:13.5px">اطبعه وحطه جنب الكاشير. الزبون بيصوّر الكود وبيسجّل.</p>
+            <a class="btn sm" href="/poster" target="_blank" rel="noopener">افتح البوستر للطباعة</a>
+          </div>
+          <div class="card" style="margin-top:18px" id="setupStatus"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- customer drawer -->
+<dialog id="custDlg" class="drawer">
+  <div class="drawer-head"><h2 id="dName"></h2><button class="btn sm ghost" id="dClose" aria-label="سكّر">✕</button></div>
+  <div class="dots" id="dDots" style="margin:12px 0"></div>
+  <p id="dStatus" style="font-weight:700;margin:0 0 14px"></p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px">
+    <a class="btn sm" id="dWa" target="_blank" rel="noopener">📲 ابعت البطاقة واتساب</a>
+    <a class="btn sm ghost" id="dCard" target="_blank" rel="noopener">افتح البطاقة</a>
+    <button class="btn sm dark" id="dRedeem">سلّم هدية</button>
+  </div>
+  <form id="dProfile" class="card" style="margin-bottom:14px">
+    <h3>البيانات</h3>
+    <div class="row2">
+      <div class="field"><label for="dfName">الاسم</label><input class="input" id="dfName" maxlength="40"></div>
+      <div class="field"><label for="dfPhone">الجوال</label><input class="input ltr" id="dfPhone" style="text-align:right"></div>
+    </div>
+    <div class="row2">
+      <div class="field"><label for="dfNfc">بطاقة NFC</label><input class="input ltr" id="dfNfc" style="text-align:right" placeholder="فاضي = بدون"></div>
+      <div class="field"><label>الكود</label><input class="input ltr num" id="dfCode" disabled style="text-align:right"></div>
+    </div>
+    <div class="field"><label for="dfNotes">ملاحظات</label><input class="input" id="dfNotes" maxlength="500"></div>
+    <button class="btn sm">حفظ البيانات</button>
+  </form>
+  <form id="dAdjust" class="card" style="margin-bottom:14px">
+    <h3>تعديل الرصيد يدوياً</h3>
+    <div class="row2">
+      <div class="field"><label for="daStamps">الأختام الحالية</label><input class="input ltr num" id="daStamps" type="number" min="0"></div>
+      <div class="field"><label for="daRewards">هدايا جاهزة</label><input class="input ltr num" id="daRewards" type="number" min="0"></div>
+    </div>
+    <div class="field"><label for="daNote">السبب</label><input class="input" id="daNote" maxlength="200" placeholder="مثلاً: تعويض ختم نسيناه"></div>
+    <button class="btn sm">حفظ الرصيد</button>
+  </form>
+  <div class="card">
+    <h3>السجل</h3>
+    <table><tbody id="dHistory"></tbody></table>
+  </div>
+  <button class="btn sm danger" id="dDelete" style="margin-top:16px">حذف الزبون</button>
+</dialog>
+
+<script src="/static/common.js"></script>
+<script src="/static/admin.js"></script>
+</body>
+</html>

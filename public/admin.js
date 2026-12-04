@@ -1,0 +1,291 @@
+'use strict';
+(() => {
+  let S = null; // settings
+
+  // ---------- auth ----------
+  async function boot() {
+    const me = await api('/api/me');
+    if (me.role !== 'admin') return showLogin();
+    $('#loginView').classList.add('hidden');
+    $('#app').classList.remove('hidden');
+    S = await api('/api/admin/settings');
+    fillForms();
+    go(location.hash.slice(1) || 'home');
+  }
+  function showLogin() { $('#app').classList.add('hidden'); $('#loginView').classList.remove('hidden'); $('#lpass').focus(); }
+  $('#loginForm').addEventListener('submit', async e => {
+    e.preventDefault(); $('#lerr').textContent = '';
+    try { await api('/api/login', { method: 'POST', body: { role: 'admin', password: $('#lpass').value } }); $('#lpass').value = ''; boot(); }
+    catch (err) { $('#lerr').textContent = err.message; }
+  });
+  $('#logout').addEventListener('click', async () => { await api('/api/logout', { method: 'POST', body: {} }); location.reload(); });
+
+  // ---------- nav ----------
+  const loaders = { home: loadHome, customers: () => loadCustomers(true), log: loadLog, setup: loadSetup, rewards: preview };
+  function go(tab) {
+    if (!$(`[data-view="${tab}"]`)) tab = 'home';
+    $$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+    $$('[data-view]').forEach(v => v.classList.toggle('hidden', v.dataset.view !== tab));
+    if (location.hash !== `#${tab}`) history.replaceState(null, '', `#${tab}`);
+    if (loaders[tab]) loaders[tab]();
+  }
+  $$('#nav button').forEach(b => b.addEventListener('click', () => go(b.dataset.tab)));
+  window.addEventListener('hashchange', () => { if (S) go(location.hash.slice(1)); });
+
+  // ---------- forms ----------
+  const FORM_KEYS = {
+    rewardForm: ['rewardTitle', 'rewardValue', 'stampsRequired', 'rewardDescription', 'minPurchase', 'stampsPerVisit', 'maxStampsPerDay', 'signupBonus', 'undoMinutes'],
+    msgForm: ['nearbyMessage', 'rewardReadyMessage', 'terms'],
+    storeForm: ['storeName', 'programName', 'phone', 'whatsapp', 'website', 'instagram', 'address'],
+  };
+  function fillForms() {
+    for (const keys of Object.values(FORM_KEYS)) for (const k of keys) { const el = $('#' + k); if (el) el.value = S[k] ?? ''; }
+    $('#promoText').value = S.promoText || '';
+    renderBranches(S.branches || []);
+    $('#pinState').textContent = S.cashierPinSet ? 'في رمز محدد. الكاشير بيدخل فيه من شاشة الكاشير.' : '⚠ لسا ما في رمز. الكاشير ما بيقدر يدخل قبل ما تحدده.';
+    preview();
+  }
+  async function save(formId, body, statusEl) {
+    const btn = $(`#${formId} button:not([type=button])`);
+    btn.disabled = true; statusEl.textContent = 'جاري الحفظ…';
+    try {
+      const r = await api('/api/admin/settings', { method: 'PUT', body });
+      S = r.settings; fillForms();
+      statusEl.textContent = r.walletRefreshed ? '✓ انحفظ وتحدّثت البطاقات' : '✓ انحفظ';
+      toast('تم الحفظ ✓');
+    } catch (err) { statusEl.textContent = ''; toast(err.message, 'bad'); }
+    finally { btn.disabled = false; setTimeout(() => { statusEl.textContent = ''; }, 5000); }
+  }
+  for (const [formId, keys] of Object.entries(FORM_KEYS)) {
+    $('#' + formId).addEventListener('submit', e => {
+      e.preventDefault();
+      const body = {};
+      for (const k of keys) body[k] = $('#' + k).value;
+      const savedEl = { rewardForm: '#rewardSaved', msgForm: '#msgSaved', storeForm: '#storeSaved' }[formId];
+      if (formId === 'rewardForm' && Number(body.stampsRequired) !== S.stampsRequired &&
+        !confirm(`رح تغيّر عدد الأختام من ${S.stampsRequired} إلى ${body.stampsRequired}. الزبائن اللي معهم أختام أكثر من العدد الجديد بتتحول أختامهم لهدية جاهزة. متأكد؟`)) return;
+      save(formId, body, $(savedEl));
+    });
+  }
+  $('#pinForm').addEventListener('submit', e => {
+    e.preventDefault();
+    save('pinForm', { cashierPin: $('#cashierPin').value }, $('#pinSaved'));
+    $('#cashierPin').value = '';
+  });
+
+  // live preview
+  function fill(t, v) { return String(t || '').replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m)); }
+  function preview() {
+    if (!S) return;
+    const req = Math.min(12, Math.max(2, Number($('#stampsRequired').value) || S.stampsRequired));
+    const stamps = Math.min(4, req - 1);
+    const title = $('#rewardTitle').value || S.rewardTitle;
+    $('#pvCount').textContent = `${stamps}/${req}`;
+    renderDots($('#pvDots'), stamps, req, false);
+    $('#pvReward').textContent = title;
+    $('#pvStatus').textContent = `باقيلك ${req - stamps} أختام للهدية`;
+    const near = $('#nearbyMessage').value || S.nearbyMessage;
+    $('#pvNear').textContent = fill(near, { stamps, required: req, remaining: req - stamps, reward: title, name: 'محمد', minPurchase: $('#minPurchase').value || S.minPurchase });
+  }
+  ['stampsRequired', 'rewardTitle', 'nearbyMessage', 'minPurchase'].forEach(id => $('#' + id).addEventListener('input', preview));
+
+  // promo
+  $('#promoForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const text = $('#promoText').value.trim();
+    if (!text || !confirm('رح يوصل هاد العرض لكل الزبائن. نبعت؟')) return;
+    const btn = $('#promoForm button'); btn.disabled = true; $('#promoSaved').textContent = 'جاري الإرسال…';
+    try {
+      const r = await api('/api/admin/promo', { method: 'POST', body: { text } });
+      const a = r.result && r.result.apple;
+      $('#promoSaved').textContent = a && a.devices ? `✓ انبعت (${a.sent} جهاز Apple)` : '✓ انحفظ على البطاقات';
+      toast('تم إرسال العرض ✓');
+    } catch (err) { $('#promoSaved').textContent = ''; toast(err.message, 'bad'); }
+    finally { btn.disabled = false; }
+  });
+
+  // ---------- branches ----------
+  function renderBranches(list) {
+    $('#branchRows').innerHTML = '';
+    if (!list.length) list = [{ name: 'الفرع الرئيسي', lat: '', lng: '', radius: 150 }];
+    list.forEach(addBranchRow);
+  }
+  function addBranchRow(b = { name: '', lat: '', lng: '', radius: 150 }) {
+    const row = document.createElement('div');
+    row.className = 'branch';
+    row.innerHTML = `
+      <div class="field"><label>اسم الفرع</label><input class="input b-name" maxlength="60" value="${esc(b.name)}"></div>
+      <div class="field"><label>خط العرض (lat)</label><input class="input ltr num b-lat" value="${esc(b.lat)}" placeholder="31.9038"></div>
+      <div class="field"><label>خط الطول (lng)</label><input class="input ltr num b-lng" value="${esc(b.lng)}" placeholder="35.2034"></div>
+      <div class="field"><label>المسافة م</label><input class="input ltr num b-rad" type="number" min="20" max="1000" value="${esc(b.radius || 150)}"></div>
+      <button class="btn sm ghost b-del" type="button" aria-label="احذف الفرع">✕</button>`;
+    $('.b-del', row).addEventListener('click', () => row.remove());
+    // allow pasting "31.9, 35.2" into the lat field
+    $('.b-lat', row).addEventListener('paste', e => {
+      const t = (e.clipboardData || window.clipboardData).getData('text');
+      const m = t.match(/(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/);
+      if (m) { e.preventDefault(); $('.b-lat', row).value = m[1]; $('.b-lng', row).value = m[2]; }
+    });
+    $('#branchRows').appendChild(row);
+    return row;
+  }
+  $('#addBranch').addEventListener('click', () => addBranchRow());
+  $('#hereBranch').addEventListener('click', () => {
+    if (!navigator.geolocation) return toast('المتصفح ما بيدعم الموقع', 'bad');
+    navigator.geolocation.getCurrentPosition(p => {
+      const rows = $$('.branch');
+      let row = rows.find(r => !$('.b-lat', r).value) || addBranchRow();
+      $('.b-lat', row).value = p.coords.latitude.toFixed(6);
+      $('.b-lng', row).value = p.coords.longitude.toFixed(6);
+      toast('تم أخذ موقعك الحالي');
+    }, () => toast('ما قدرنا نجيب الموقع', 'bad'), { enableHighAccuracy: true, timeout: 15000 });
+  });
+  $('#branchForm').addEventListener('submit', e => {
+    e.preventDefault();
+    const branches = $$('.branch').map(r => ({ name: $('.b-name', r).value, lat: $('.b-lat', r).value, lng: $('.b-lng', r).value, radius: $('.b-rad', r).value }))
+      .filter(b => b.lat !== '' && b.lng !== '');
+    save('branchForm', { branches }, $('#branchSaved'));
+  });
+
+  // ---------- home ----------
+  async function loadHome() {
+    const [st, status] = await Promise.all([api('/api/admin/stats'), api('/api/admin/status')]);
+    const tile = (k, v, s, accent) => `<div class="tile ${accent ? 'accent' : ''}"><div class="k">${k}</div><div class="v">${v}</div>${s ? `<div class="s">${s}</div>` : ''}</div>`;
+    const walletCount = (st.wallet.apple || 0) + (st.wallet.google || 0);
+    $('#tiles').innerHTML = [
+      tile('أختام اليوم', st.stampsToday, `${st.stamps7} آخر 7 أيام`, true),
+      tile('الزبائن', st.customers, `+${st.joined7} هالأسبوع`),
+      tile('زبائن نشيطين', st.active30, 'زاروا آخر 30 يوم'),
+      tile('هدايا جاهزة', st.rewardsWaiting, 'بانتظار التسليم'),
+      tile('هدايا مستلمة', st.rewardsRedeemed, `${st.redeemed30} آخر 30 يوم · ≈ ${Math.round(st.redeemed30 * (S.rewardValue || 0))} ₪`),
+      tile('بطاقات بالـ Wallet', walletCount, `Apple ${st.wallet.apple || 0} · Google ${st.wallet.google || 0}`),
+    ].join('');
+    drawChart(st.daily);
+    $('#near').innerHTML = st.nearReward.length ? st.nearReward.map(c => {
+      const msg = `أهلاً ${c.name} 👋 باقيلك ختم واحد وبتاخد ${S.rewardTitle} من سيل سنتر 🎁 مستنينك!`;
+      return `<li><span><b>${esc(c.name)}</b> <span class="mut num">${c.stamps}/${S.stampsRequired}</span></span><a class="btn sm ghost" target="_blank" rel="noopener" href="https://wa.me/${esc(c.phone.replace(/^0/, '970'))}?text=${encodeURIComponent(msg)}">واتساب</a></li>`;
+    }).join('') : '<li class="mut">ما في حدا حالياً</li>';
+    renderStatus($('#walletStatus'), status);
+  }
+
+  function drawChart(daily) {
+    // fill 30 days
+    const map = Object.fromEntries(daily.map(d => [d.day, d]));
+    const days = [];
+    for (let i = 29; i >= 0; i--) {
+      const d = new Date(Date.now() - i * 864e5).toISOString().slice(0, 10);
+      days.push({ day: d, stamps: (map[d] && map[d].stamps) || 0, joins: (map[d] && map[d].joins) || 0, redeems: (map[d] && map[d].redeems) || 0 });
+    }
+    const max = Math.max(4, ...days.map(d => d.stamps));
+    const step = Math.ceil(max / 4);
+    const top = step * 4;
+    const el = $('#chart');
+    let html = '';
+    for (let g = 1; g <= 4; g++) html += `<div class="grid" style="bottom:calc(22px + ${(g / 4) * 100}% - ${(g / 4) * 22}px)"><span>${g * step}</span></div>`;
+    html += '<div class="bars">' + days.map((d, i) =>
+      `<div class="bar" tabindex="0" data-i="${i}" aria-label="${d.day}: ${d.stamps} أختام"><i style="height:${(d.stamps / top) * 100}%"></i></div>`).join('') + '</div>';
+    [0, 10, 20, 29].forEach(i => { html += `<div class="xl" style="left:calc(34px + (100% - 34px) * ${(i + 0.5) / 30})">${days[i].day.slice(5).replace('-', '/')}</div>`; });
+    html += '<div class="tip hidden" id="tip"></div>';
+    el.innerHTML = html;
+    const tip = $('#tip', el);
+    const show = bar => {
+      const d = days[bar.dataset.i];
+      tip.innerHTML = `<b>${fmtDay(d.day + 'T12:00:00Z')}</b><br>${d.stamps} أختام · ${d.joins} تسجيل · ${d.redeems} هدايا`;
+      const r = bar.getBoundingClientRect(), pr = el.getBoundingClientRect();
+      const h = bar.querySelector('i').getBoundingClientRect();
+      tip.style.left = `${Math.min(pr.width - 90, Math.max(90, r.left - pr.left + r.width / 2))}px`;
+      tip.style.top = `${h.top - pr.top}px`;
+      tip.classList.remove('hidden');
+    };
+    $$('.bar', el).forEach(b => { b.addEventListener('mouseenter', () => show(b)); b.addEventListener('focus', () => show(b)); b.addEventListener('mouseleave', () => tip.classList.add('hidden')); b.addEventListener('blur', () => tip.classList.add('hidden')); });
+    $('#chartTable').innerHTML = `<table><thead><tr><th>اليوم</th><th>أختام</th><th>تسجيل</th><th>هدايا</th></tr></thead><tbody>${days.slice().reverse().map(d => `<tr><td>${d.day}</td><td>${d.stamps}</td><td>${d.joins}</td><td>${d.redeems}</td></tr>`).join('')}</tbody></table>`;
+  }
+  $('#chartTableBtn').addEventListener('click', () => {
+    const t = $('#chartTable').classList.toggle('hidden');
+    $('#chart').classList.toggle('hidden', !t);
+    $('#chartTableBtn').textContent = t ? 'عرض كجدول' : 'عرض كرسم';
+  });
+
+  function renderStatus(el, st) {
+    const line = (ok, label, hint) => `<li><span><span class="ok-dot ${ok ? '' : 'off'}"></span>${label}</span><span class="mut" style="font-size:13px">${hint}</span></li>`;
+    el.innerHTML = `<h3>حالة الربط</h3><ul class="list">
+      ${line(st.apple.enabled, 'Apple Wallet', st.apple.enabled ? `${st.appleDevices} جهاز مسجّل` : 'ناقص شهادات Apple (شوف الدليل)')}
+      ${line(st.apple.https, 'تحديث تلقائي لبطاقات Apple', st.apple.https ? 'شغّال' : 'بدها رابط https')}
+      ${line(st.google.enabled, 'Google Wallet', st.google.enabled ? st.google.classId : 'ناقص حساب Google Wallet (شوف الدليل)')}
+      ${line((S.branches || []).length > 0, 'إشعار قرب المحل', (S.branches || []).length ? `${S.branches.length} فرع` : 'حط موقع المحل من "الفروع"')}
+      ${line(S.cashierPinSet, 'رمز الكاشير', S.cashierPinSet ? 'محدد' : 'لسا ما انحط')}
+    </ul><p class="mut" style="font-size:12.5px;margin:10px 0 0">رابط التسجيل: <span class="ltr">${esc(st.publicUrl)}/join</span></p>`;
+  }
+  async function loadSetup() { renderStatus($('#setupStatus'), await api('/api/admin/status')); }
+
+  // ---------- customers ----------
+  let custOffset = 0, custQ = '', searchTimer;
+  async function loadCustomers(reset) {
+    if (reset) { custOffset = 0; $('#custRows').innerHTML = ''; }
+    const r = await api(`/api/admin/customers?q=${encodeURIComponent(custQ)}&offset=${custOffset}&limit=50`);
+    $('#custTotal').textContent = `(${r.total})`;
+    $('#custRows').insertAdjacentHTML('beforeend', r.customers.map(c => `
+      <tr class="click" data-id="${c.id}">
+        <td><b>${esc(c.name)}</b></td><td class="ltr num" style="text-align:right">${esc(c.phone)}</td>
+        <td class="num">${c.stamps}/${S.stampsRequired}</td><td class="num">${c.rewards_available ? `<span class="pill">${c.rewards_available}</span>` : '0'}</td>
+        <td class="num">${c.rewards_redeemed}</td>
+        <td>${c.wallet_apple ? '<span class="wal">Apple</span>' : ''}${c.wallet_google ? '<span class="wal">Google</span>' : ''}</td>
+        <td class="mut">${fmtDate(c.last_visit)}</td><td><button class="btn sm ghost">فتح</button></td>
+      </tr>`).join('') || (reset ? '<tr><td colspan="8" class="mut">ما في نتائج</td></tr>' : ''));
+    custOffset += r.customers.length;
+    $('#custMore').classList.toggle('hidden', r.customers.length < 50);
+  }
+  $('#custRows').addEventListener('click', e => { const tr = e.target.closest('tr[data-id]'); if (tr) openCustomer(Number(tr.dataset.id)); });
+  $('#custSearch').addEventListener('input', e => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { custQ = e.target.value; loadCustomers(true); }, 250); });
+  $('#custMore').addEventListener('click', () => loadCustomers(false));
+
+  let dc = null;
+  async function openCustomer(id) {
+    const r = await api(`/api/admin/customers/${id}`);
+    dc = r.customer;
+    $('#dName').textContent = dc.name;
+    renderDots($('#dDots'), dc.stamps, S.stampsRequired, false);
+    $('#dStatus').textContent = `${dc.stamps}/${S.stampsRequired} أختام · ${dc.rewards_available} هدايا جاهزة · ${dc.rewards_redeemed} مستلمة · سجّل ${fmtDay(dc.created_at)}`;
+    const msg = `أهلاً ${dc.name} 👋\nهاي بطاقة الولاء تبعتك من سيل سنتر:\n${dc.card_url}`;
+    $('#dWa').href = `https://wa.me/${dc.phone.replace(/^0/, '970')}?text=${encodeURIComponent(msg)}`;
+    $('#dCard').href = dc.card_url;
+    $('#dRedeem').disabled = dc.rewards_available < 1;
+    $('#dfName').value = dc.name; $('#dfPhone').value = dc.phone; $('#dfNfc').value = dc.nfc || ''; $('#dfCode').value = dc.code; $('#dfNotes').value = dc.notes || '';
+    $('#daStamps').value = dc.stamps; $('#daRewards').value = dc.rewards_available; $('#daNote').value = '';
+    $('#dHistory').innerHTML = r.history.map(e => `<tr><td class="mut">${fmtDate(e.created_at)}</td><td>${esc(EVENT_LABEL[e.type] || e.type)}${e.undone ? ' <span class="mut">(ملغي)</span>' : ''}</td><td class="mut">${e.amount != null ? e.amount + ' ₪' : ''}</td><td class="mut">${esc(e.staff)}</td></tr>`).join('') || '<tr><td class="mut">—</td></tr>';
+    if (!$('#custDlg').open) $('#custDlg').showModal();
+  }
+  $('#dClose').addEventListener('click', () => $('#custDlg').close());
+  $('#custDlg').addEventListener('close', () => { if (!$('[data-view="customers"]').classList.contains('hidden')) loadCustomers(true); });
+  $('#dProfile').addEventListener('submit', async e => {
+    e.preventDefault();
+    try { await api(`/api/admin/customers/${dc.id}`, { method: 'PATCH', body: { name: $('#dfName').value, phone: $('#dfPhone').value, nfc: $('#dfNfc').value, notes: $('#dfNotes').value } }); toast('انحفظ ✓'); openCustomer(dc.id); }
+    catch (err) { toast(err.message, 'bad'); }
+  });
+  $('#dAdjust').addEventListener('submit', async e => {
+    e.preventDefault();
+    try { await api(`/api/admin/customers/${dc.id}/adjust`, { method: 'POST', body: { stamps: $('#daStamps').value, rewards_available: $('#daRewards').value, note: $('#daNote').value } }); toast('تم تعديل الرصيد ✓'); openCustomer(dc.id); }
+    catch (err) { toast(err.message, 'bad'); }
+  });
+  $('#dRedeem').addEventListener('click', async () => {
+    if (!confirm(`تسليم "${S.rewardTitle}" لـ ${dc.name}؟`)) return;
+    try { await api('/api/cashier/redeem', { method: 'POST', body: { customerId: dc.id } }); toast('تم تسليم الهدية ✓'); openCustomer(dc.id); }
+    catch (err) { toast(err.message, 'bad'); }
+  });
+  $('#dDelete').addEventListener('click', async () => {
+    if (!confirm(`حذف ${dc.name} نهائياً؟ بطاقته رح توقف تشتغل.`)) return;
+    try { await api(`/api/admin/customers/${dc.id}`, { method: 'DELETE', body: {} }); $('#custDlg').close(); toast('انحذف'); }
+    catch (err) { toast(err.message, 'bad'); }
+  });
+
+  // ---------- log ----------
+  async function loadLog() {
+    const r = await api(`/api/admin/events?type=${encodeURIComponent($('#logType').value)}`);
+    $('#logRows').innerHTML = r.events.map(e => `<tr><td class="mut">${fmtDate(e.created_at)}</td><td>${esc(EVENT_LABEL[e.type] || e.type)}${e.undone ? ' <span class="mut">(ملغي)</span>' : ''}</td>
+      <td>${e.customer_id ? `<a href="#customers" data-cid="${e.customer_id}">${esc(e.customer_name || '')}</a>` : '—'}</td><td class="num">${e.amount != null ? e.amount + ' ₪' : ''}</td><td>${esc(e.staff)}</td><td class="mut">${esc(e.note)}</td></tr>`).join('') || '<tr><td colspan="6" class="mut">لسا فاضي</td></tr>';
+  }
+  $('#logType').addEventListener('change', loadLog);
+  $('#logRows').addEventListener('click', e => { const a = e.target.closest('a[data-cid]'); if (a) { e.preventDefault(); openCustomer(Number(a.dataset.cid)); } });
+
+  boot();
+})();

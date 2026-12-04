@@ -1,0 +1,347 @@
+'use strict';
+const path = require('path');
+const crypto = require('crypto');
+const express = require('express');
+const helmet = require('helmet');
+const cookieParser = require('cookie-parser');
+const rateLimit = require('express-rate-limit');
+const QRCode = require('qrcode');
+
+const config = require('./config');
+const db = require('./db');
+const settings = require('./settings');
+const core = require('./core');
+const images = require('./images');
+const apple = require('./apple');
+const google = require('./google');
+const wallet = require('./wallet');
+
+const PUB = path.join(config.root, 'public');
+const app = express();
+if (config.trustProxy) app.set('trust proxy', 1);
+app.disable('x-powered-by');
+
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'"],
+      styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+      fontSrc: ["'self'", 'https://fonts.gstatic.com'],
+      imgSrc: ["'self'", 'data:', 'blob:'],
+      connectSrc: ["'self'"],
+      frameAncestors: ["'none'"],
+      upgradeInsecureRequests: config.publicUrl.startsWith('https://') ? [] : null,
+    },
+  },
+  crossOriginEmbedderPolicy: false,
+  strictTransportSecurity: config.publicUrl.startsWith('https://'),
+}));
+app.use(cookieParser());
+
+// ---------- helpers ----------
+const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+const page = f => (req, res) => res.sendFile(path.join(PUB, f));
+const limiter = (max, windowMin = 15) => rateLimit({ windowMs: windowMin * 60e3, limit: max, standardHeaders: 'draft-7', legacyHeaders: false, message: { error: 'محاولات كثيرة، جرّب بعد شوي' } });
+
+function publicCustomer(c, s = settings.getAll()) {
+  return {
+    name: c.name, code: c.code, stamps: c.stamps, required: s.stampsRequired,
+    rewardsAvailable: c.rewards_available, rewardsRedeemed: c.rewards_redeemed,
+    rewardTitle: s.rewardTitle, rewardDescription: settings.fill(s.rewardDescription, s, c),
+    promo: settings.fill(s.promoText, s, c), terms: settings.fill(s.terms, s, c),
+    programName: s.programName, storeName: s.storeName,
+    contact: { phone: s.phone, whatsapp: s.whatsapp, website: s.website, instagram: s.instagram, address: s.address },
+    wallets: { apple: config.apple.enabled, google: config.google.enabled },
+  };
+}
+function staffCustomer(c) {
+  return {
+    id: c.id, name: c.name, phone: c.phone, code: c.code, nfc: c.nfc, stamps: c.stamps,
+    rewards_available: c.rewards_available, total_stamps: c.total_stamps, rewards_redeemed: c.rewards_redeemed,
+    notes: c.notes, wallet_apple: !!c.wallet_apple, wallet_google: !!c.wallet_google,
+    created_at: c.created_at, last_visit: c.last_visit, token: c.token,
+    card_url: `${config.publicUrl}/c/${c.token}`,
+  };
+}
+
+// ---------- staff sessions ----------
+const SESSION_HOURS = { admin: 12, cashier: 16 };
+function createSession(req, res, role, name) {
+  const token = crypto.randomBytes(32).toString('base64url');
+  db.prepare('INSERT INTO staff_sessions(token, role, name, expires_at) VALUES (?,?,?,?)').run(token, role, name, Date.now() + SESSION_HOURS[role] * 3600e3);
+  db.prepare('DELETE FROM staff_sessions WHERE expires_at < ?').run(Date.now());
+  res.cookie('sid', token, { httpOnly: true, sameSite: 'strict', secure: req.secure, maxAge: SESSION_HOURS[role] * 3600e3, path: '/' });
+}
+function session(req) {
+  const t = req.cookies && req.cookies.sid;
+  if (!t) return null;
+  const s = db.prepare('SELECT * FROM staff_sessions WHERE token=?').get(t);
+  if (!s || s.expires_at < Date.now()) return null;
+  return s;
+}
+const requireRole = (...roles) => (req, res, next) => {
+  const s = session(req);
+  if (!s || !roles.includes(s.role)) return res.status(401).json({ error: 'سجّل دخول أول' });
+  // Only accept JSON for state-changing staff requests (blocks cross-site form posts).
+  if (!['GET', 'HEAD'].includes(req.method) && !req.is('application/json')) return res.status(415).json({ error: 'JSON only' });
+  req.staff = s;
+  next();
+};
+const safeEq = (a, b) => {
+  const x = crypto.createHash('sha256').update(String(a)).digest();
+  const y = crypto.createHash('sha256').update(String(b)).digest();
+  return crypto.timingSafeEqual(x, y);
+};
+
+const json = express.json({ limit: '200kb' });
+
+// ---------- static ----------
+app.use('/assets', express.static(path.join(config.root, 'assets'), { maxAge: '7d' }));
+app.use('/static', express.static(PUB, { maxAge: '1h', index: false }));
+app.get('/vendor/jsQR.js', (req, res) => res.sendFile(require.resolve('jsqr/dist/jsQR.js')));
+app.get('/health', (req, res) => res.json({ ok: true }));
+
+// ---------- images (used by Google Wallet + web card) ----------
+app.get('/img/strip/:spec.png', wrap(async (req, res) => {
+  const m = String(req.params.spec).match(/^(\d{1,2})-(\d{1,2})-([01])$/);
+  if (!m) return res.sendStatus(404);
+  const required = Math.min(12, Math.max(2, +m[2]));
+  const buf = await images.strip({ stamps: Math.min(+m[1], required), required, ready: m[3] === '1', width: 1032, height: 336 });
+  res.set('Cache-Control', 'public, max-age=31536000, immutable').type('png').send(buf);
+}));
+app.get('/img/logo-square.png', wrap(async (req, res) => res.set('Cache-Control', 'public, max-age=86400').type('png').send(await images.icon(660))));
+app.get('/img/icon-:size.png', wrap(async (req, res) => {
+  const size = Math.min(1024, Math.max(16, parseInt(req.params.size, 10) || 192));
+  res.set('Cache-Control', 'public, max-age=86400').type('png').send(await images.icon(size));
+}));
+app.get('/img/logo-wide.png', wrap(async (req, res) => res.set('Cache-Control', 'public, max-age=86400').type('png').send(await images.passLogo(1008))));
+
+// ---------- Apple Wallet web service ----------
+app.use('/wallet/apple', apple.router());
+
+// ---------- public pages ----------
+app.get('/', (req, res) => res.redirect('/join'));
+app.get('/join', page('join.html'));
+app.get('/c/:token', page('card.html'));
+app.get('/cashier', page('cashier.html'));
+app.get('/admin', page('admin.html'));
+app.get('/poster', page('poster.html'));
+app.get('/manifest.webmanifest', (req, res) => res.type('application/manifest+json').send(JSON.stringify({
+  name: 'Sale Center', short_name: 'Sale Center', start_url: '/cashier', display: 'standalone',
+  background_color: '#1E1F23', theme_color: '#1E1F23', dir: 'rtl', lang: 'ar',
+  icons: [{ src: '/img/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: '/img/icon-512.png', sizes: '512x512', type: 'image/png' }],
+})));
+
+app.get('/api/program', (req, res) => {
+  const s = settings.getAll();
+  res.json({
+    programName: s.programName, storeName: s.storeName, stampsRequired: s.stampsRequired,
+    rewardTitle: s.rewardTitle, rewardDescription: settings.fill(s.rewardDescription, s, null),
+    signupBonus: s.signupBonus, minPurchase: s.minPurchase, terms: settings.fill(s.terms, s, null),
+    joinUrl: `${config.publicUrl}/join`,
+  });
+});
+
+app.post('/api/join', limiter(20), json, (req, res) => {
+  const { name, phone } = req.body || {};
+  const { customer, existing } = core.join({ name, phone });
+  if (existing) return res.status(409).json({ error: 'هاد الرقم مسجّل عنا من قبل. اطلب من الكاشير يبعتلك رابط بطاقتك على واتساب.', code: 'EXISTS' });
+  res.status(201).json({ token: customer.token, cardUrl: `/c/${customer.token}` });
+});
+
+const cardLimiter = limiter(300);
+function cardCustomer(req, res) {
+  const c = core.byToken(req.params.token);
+  if (!c) { res.status(404).json({ error: 'البطاقة مش موجودة' }); return null; }
+  return c;
+}
+app.get('/api/card/:token', cardLimiter, (req, res) => {
+  const c = cardCustomer(req, res); if (!c) return;
+  res.set('Cache-Control', 'no-store').json(publicCustomer(c));
+});
+app.get('/c/:token/qr.svg', cardLimiter, wrap(async (req, res) => {
+  const c = cardCustomer(req, res); if (!c) return;
+  const svg = await QRCode.toString(c.code, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#1E1F23', light: '#FFFFFF' } });
+  res.set('Cache-Control', 'no-store').type('image/svg+xml').send(svg);
+}));
+app.get('/c/:token/strip.png', cardLimiter, wrap(async (req, res) => {
+  const c = cardCustomer(req, res); if (!c) return;
+  const s = settings.getAll();
+  const buf = await images.strip({ stamps: c.stamps, required: s.stampsRequired, ready: c.rewards_available > 0, width: 1125, height: 432 });
+  res.set('Cache-Control', 'no-store').type('png').send(buf);
+}));
+app.get('/c/:token/apple.pkpass', cardLimiter, wrap(async (req, res) => {
+  const c = cardCustomer(req, res); if (!c) return;
+  const buf = await apple.buildPass(c);
+  res.set({ 'Content-Type': 'application/vnd.apple.pkpass', 'Content-Disposition': 'attachment; filename="salecenter.pkpass"', 'Cache-Control': 'no-store' }).send(buf);
+}));
+app.get('/c/:token/google', cardLimiter, (req, res) => {
+  const c = cardCustomer(req, res); if (!c) return;
+  const url = google.saveUrl(c);
+  if (!url) return res.status(503).json({ error: 'Google Wallet غير مفعّل بعد' });
+  res.redirect(url);
+});
+
+// ---------- auth ----------
+const loginLimiter = limiter(10);
+app.post('/api/login', loginLimiter, json, (req, res) => {
+  const { role, password, pin, name } = req.body || {};
+  if (role === 'admin') {
+    if (!config.adminPassword) return res.status(503).json({ error: 'ADMIN_PASSWORD مش معرّف بالسيرفر' });
+    if (!safeEq(password || '', config.adminPassword)) return res.status(401).json({ error: 'كلمة السر غلط' });
+    createSession(req, res, 'admin', 'المدير');
+    return res.json({ role: 'admin' });
+  }
+  if (role === 'cashier') {
+    if (!settings.get('cashierPinHash')) return res.status(503).json({ error: 'المدير لازم يحدد رمز الكاشير من لوحة التحكم أول' });
+    if (!settings.checkPin(pin)) return res.status(401).json({ error: 'الرمز غلط' });
+    createSession(req, res, 'cashier', core.cleanName(name) || 'كاشير');
+    return res.json({ role: 'cashier' });
+  }
+  res.status(400).json({ error: 'طلب غير صحيح' });
+});
+app.post('/api/logout', (req, res) => {
+  const t = req.cookies && req.cookies.sid;
+  if (t) db.prepare('DELETE FROM staff_sessions WHERE token=?').run(t);
+  res.clearCookie('sid', { path: '/' }).json({ ok: true });
+});
+app.get('/api/me', (req, res) => {
+  const s = session(req);
+  res.json(s ? { role: s.role, name: s.name } : { role: null });
+});
+
+// ---------- cashier ----------
+const staff = express.Router();
+staff.use(requireRole('cashier', 'admin'), json);
+
+staff.get('/config', (req, res) => {
+  const s = settings.getAll();
+  res.json({ stampsRequired: s.stampsRequired, rewardTitle: s.rewardTitle, minPurchase: s.minPurchase, undoMinutes: s.undoMinutes, staff: req.staff.name, role: req.staff.role });
+});
+staff.get('/lookup', (req, res) => {
+  const q = String(req.query.q || '');
+  const c = core.findByScan(q);
+  if (c) return res.json({ customer: staffCustomer(c), history: core.history(c.id, 8) });
+  const list = q.trim().length >= 2 ? core.search(q, 10).map(staffCustomer) : [];
+  res.status(list.length ? 200 : 404).json({ customer: null, matches: list, error: list.length ? undefined : 'ما لقينا زبون بهاد الكود' });
+});
+staff.post('/stamp', (req, res) => {
+  const { customerId, amount, count, force } = req.body || {};
+  const r = core.addStamp(Number(customerId), { staff: req.staff.name, amount, count, force: !!force && req.staff.role === 'admin' });
+  res.json({ customer: staffCustomer(r.customer), eventId: r.eventId, completed: r.completed });
+});
+staff.post('/redeem', (req, res) => {
+  const r = core.redeem(Number((req.body || {}).customerId), { staff: req.staff.name });
+  res.json({ customer: staffCustomer(r.customer), eventId: r.eventId });
+});
+staff.post('/undo', (req, res) => {
+  const r = core.undo(Number((req.body || {}).eventId), { staff: req.staff.name, admin: req.staff.role === 'admin' });
+  res.json({ customer: staffCustomer(r.customer) });
+});
+staff.post('/link-nfc', (req, res) => {
+  const { customerId, nfc } = req.body || {};
+  const c = core.updateProfile(Number(customerId), { nfc });
+  res.json({ customer: staffCustomer(c) });
+});
+staff.post('/register', (req, res) => {
+  const { customer, existing } = core.join(req.body || {});
+  res.status(existing ? 200 : 201).json({ customer: staffCustomer(customer), existing });
+});
+staff.get('/recent', (req, res) => {
+  const since = new Date(Date.now() - 24 * 3600e3).toISOString();
+  res.json({ events: core.recentEvents({ limit: 30, since }) });
+});
+app.use('/api/cashier', staff);
+
+// ---------- admin ----------
+const admin = express.Router();
+admin.use(requireRole('admin'), json);
+
+admin.get('/status', (req, res) => {
+  res.json({
+    publicUrl: config.publicUrl,
+    apple: { enabled: config.apple.enabled, passTypeId: config.apple.passTypeId, https: config.publicUrl.startsWith('https://') },
+    google: { enabled: config.google.enabled, issuerId: config.google.issuerId, classId: config.google.enabled ? google.classId() : null },
+    appleDevices: db.prepare('SELECT COUNT(*) n FROM apple_devices').get().n,
+  });
+});
+admin.get('/settings', (req, res) => res.json(settings.publicView()));
+admin.put('/settings', wrap(async (req, res) => {
+  const before = settings.getAll();
+  const next = settings.update(req.body || {});
+  if (next.stampsRequired !== before.stampsRequired) core.resettleAll();
+  core.logEvent(null, 'settings', { staff: req.staff.name, note: Object.keys(req.body || {}).filter(k => k !== 'cashierPin').join(', ') });
+  const walletKeys = ['programName', 'storeName', 'stampsRequired', 'rewardTitle', 'rewardDescription', 'nearbyMessage', 'rewardReadyMessage', 'promoText', 'terms', 'phone', 'whatsapp', 'website', 'instagram', 'address', 'branches', 'minPurchase'];
+  const changed = walletKeys.some(k => JSON.stringify(before[k]) !== JSON.stringify(next[k]));
+  const walletResult = changed ? await wallet.refreshAll() : null;
+  res.json({ settings: settings.publicView(next), walletRefreshed: changed, walletResult });
+}));
+admin.get('/stats', (req, res) => res.json(core.stats()));
+admin.get('/customers', (req, res) => {
+  const limit = Math.min(200, Number(req.query.limit) || 50);
+  const offset = Math.max(0, Number(req.query.offset) || 0);
+  const total = db.prepare('SELECT COUNT(*) n FROM customers').get().n;
+  res.json({ total, customers: core.search(req.query.q, limit, offset).map(staffCustomer) });
+});
+admin.get('/customers/:id', (req, res) => {
+  const c = core.byId(Number(req.params.id));
+  if (!c) return res.status(404).json({ error: 'مش موجود' });
+  res.json({ customer: staffCustomer(c), history: core.history(c.id, 100) });
+});
+admin.patch('/customers/:id', (req, res) => {
+  const { name, phone, nfc, notes } = req.body || {};
+  res.json({ customer: staffCustomer(core.updateProfile(Number(req.params.id), { name, phone, nfc, notes })) });
+});
+admin.post('/customers/:id/adjust', (req, res) => {
+  const { stamps, rewards_available, note } = req.body || {};
+  res.json({ customer: staffCustomer(core.adjust(Number(req.params.id), { stamps, rewards_available, note, staff: req.staff.name }).customer) });
+});
+admin.delete('/customers/:id', (req, res) => { core.remove(Number(req.params.id)); res.json({ ok: true }); });
+admin.get('/events', (req, res) => {
+  res.json({ events: core.recentEvents({ limit: Math.min(500, Number(req.query.limit) || 200), type: req.query.type || undefined }) });
+});
+admin.post('/promo', wrap(async (req, res) => {
+  const text = String((req.body || {}).text || '').trim().slice(0, 500);
+  if (!text) return res.status(400).json({ error: 'اكتب نص العرض' });
+  settings.update({ promoText: text });
+  core.logEvent(null, 'promo', { staff: req.staff.name, note: text });
+  const result = await wallet.refreshAll({ promo: { header: settings.get('storeName'), body: text } });
+  res.json({ ok: true, result });
+}));
+admin.get('/export.csv', (req, res) => {
+  const rows = db.prepare('SELECT name, phone, code, stamps, rewards_available, total_stamps, rewards_redeemed, created_at, last_visit FROM customers ORDER BY id').all();
+  const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const head = ['الاسم', 'الجوال', 'الكود', 'الأختام', 'هدايا جاهزة', 'مجموع الأختام', 'هدايا مستلمة', 'تاريخ التسجيل', 'آخر زيارة'];
+  const csv = '﻿' + [head.map(esc).join(','), ...rows.map(r => Object.values(r).map(esc).join(','))].join('\r\n');
+  res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="customers.csv"' }).send(csv);
+});
+admin.get('/join-qr.svg', wrap(async (req, res) => {
+  const svg = await QRCode.toString(`${config.publicUrl}/join`, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#1E1F23', light: '#FFFFFF' } });
+  res.type('image/svg+xml').send(svg);
+}));
+admin.post('/wallet/sync', wrap(async (req, res) => res.json(await wallet.refreshAll())));
+app.use('/api/admin', admin);
+
+// ---------- errors ----------
+app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
+app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
+  const status = err.status || err.statusCode || 500;
+  if (status >= 500) console.error(err);
+  if (res.headersSent) return;
+  const msg = status >= 500 && !(err instanceof core.AppError) ? 'صار خطأ بالسيرفر' : err.message;
+  if (req.path.startsWith('/api') || req.path.startsWith('/c/') || req.path.startsWith('/wallet')) return res.status(status).json({ error: msg, code: err.code });
+  res.status(status).send(msg);
+});
+
+module.exports = app;
+
+if (require.main === module) {
+  app.listen(config.port, () => {
+    console.log(`Sale Center loyalty running on :${config.port} (${config.publicUrl})`);
+    console.log(`  Apple Wallet: ${config.apple.enabled ? 'ON' : 'OFF (missing certificates)'}`);
+    console.log(`  Google Wallet: ${config.google.enabled ? 'ON' : 'OFF (missing issuer / service account)'}`);
+    if (!config.adminPassword) console.warn('  ⚠ ADMIN_PASSWORD is not set: admin login disabled');
+    google.syncClass().catch(e => console.warn('[google] class sync failed', e.message));
+  });
+}

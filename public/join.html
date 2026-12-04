@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1E1F23">
+<title>بطاقة ولاء سيل سنتر</title>
+<link rel="icon" href="/img/icon-64.png">
+<link rel="stylesheet" href="/static/app.css">
+<style>
+  body{min-height:100vh;display:flex;flex-direction:column}
+  .hero{background:var(--char);color:#fff;padding:36px 22px 40px;text-align:center}
+  .hero img{width:220px;max-width:70%;display:block;margin:0 auto 26px}
+  .hero h1{font-size:26px;font-weight:800}
+  .hero p{margin:10px auto 0;max-width:340px;opacity:.85;font-size:16px}
+  .hero .dots{max-width:300px;margin:24px auto 0}
+  main{flex:1;padding:0 18px 30px;margin-top:-18px}
+  .card{max-width:440px;margin:0 auto}
+  .perks{display:grid;gap:10px;margin:18px auto 0;max-width:440px;padding:0;list-style:none}
+  .perks li{display:flex;gap:12px;align-items:center;font-size:15px}
+  .perks b{display:grid;place-items:center;min-width:30px;height:30px;border-radius:50%;background:var(--or);color:var(--ink);font-size:14px}
+  .terms{font-size:12.5px;text-align:center;max-width:440px;margin:18px auto 0}
+</style>
+</head>
+<body>
+<header class="hero">
+  <img src="/assets/logo-h-orange.png" alt="Sale Center سيل سنتر">
+  <h1 id="title">بطاقة الولاء</h1>
+  <p id="sub">كل ما تشتري منّا بتاخد ختم، ولما تكمّل الأختام بتاخد هدية.</p>
+  <div class="dots" id="dots" aria-hidden="true"></div>
+</header>
+<main>
+  <div class="card" id="existing" hidden>
+    <p style="margin:0 0 12px;font-weight:700">عندك بطاقة على هاد الجوال.</p>
+    <a class="btn block" id="openCard" href="#">افتح بطاقتي</a>
+  </div>
+  <form class="card" id="form" novalidate>
+    <div class="field">
+      <label for="name">الاسم</label>
+      <input class="input" id="name" name="name" autocomplete="name" required maxlength="40" placeholder="مثلاً: محمد خالد">
+    </div>
+    <div class="field">
+      <label for="phone">رقم الجوال</label>
+      <input class="input ltr" id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" required placeholder="059 123 4567" style="text-align:right">
+      <small>بنستخدمه بس لنعرفك لو ضاعت بطاقتك.</small>
+    </div>
+    <p class="err" id="err" role="alert"></p>
+    <button class="btn block" id="submit" type="submit">احصل على بطاقتي</button>
+  </form>
+  <ul class="perks">
+    <li><b>1</b><span>اعرض الكود للكاشير مع كل شراء</span></li>
+    <li><b>2</b><span id="perk2">بتاخد ختم على كل فاتورة</span></li>
+    <li><b>3</b><span id="perk3">كمّل الأختام وخذ هديتك</span></li>
+  </ul>
+  <p class="terms mut" id="terms"></p>
+</main>
+<script src="/static/common.js"></script>
+<script src="/static/join.js"></script>
+</body>
+</html>

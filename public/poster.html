@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>بوستر الكاونتر · سيل سنتر</title>
+<link rel="stylesheet" href="/static/app.css">
+<style>
+  @page{size:A5;margin:0}
+  body{background:#ccc;margin:0}
+  .bar{display:flex;gap:10px;justify-content:center;padding:14px}
+  .sheet{width:148mm;height:210mm;margin:0 auto 30px;background:var(--char);color:#fff;display:flex;flex-direction:column;align-items:center;padding:16mm 12mm 12mm;box-sizing:border-box;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+  .sheet .logo{width:92mm}
+  .sheet h1{font-size:30px;font-weight:800;margin-top:12mm}
+  .sheet h1 span{color:var(--or)}
+  .sheet p{font-size:17px;opacity:.9;margin:4mm 0 0}
+  .qr{background:#fff;border-radius:6mm;padding:5mm;margin-top:9mm;border:2mm solid var(--or)}
+  .qr img{width:62mm;height:62mm;display:block}
+  .steps{display:flex;gap:6mm;margin-top:9mm;font-size:14px}
+  .steps div{flex:1}
+  .steps b{display:grid;place-items:center;width:9mm;height:9mm;border-radius:50%;background:var(--or);color:var(--ink);margin:0 auto 2mm;font-size:16px}
+  .foot{margin-top:auto;font-size:13px;opacity:.75}
+  @media print{body{background:none}.bar{display:none}.sheet{margin:0;box-shadow:none;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<div class="bar"><button class="btn" id="print">اطبع</button><a class="btn ghost" href="/admin">رجوع</a></div>
+<div class="sheet">
+  <img class="logo" src="/assets/logo-h-orange.png" alt="Sale Center">
+  <h1>صوّر الكود<br>وخذ <span>بطاقة الولاء</span></h1>
+  <p id="offer">كل شراء = ختم · 6 أختام = هدية</p>
+  <div class="qr"><img id="qr" alt="كود التسجيل"></div>
+  <div class="steps">
+    <div><b>1</b>صوّر الكود بكاميرا جوالك</div>
+    <div><b>2</b>اكتب اسمك ورقمك وأضف البطاقة للـ Wallet</div>
+    <div><b>3</b>اعرضها للكاشير مع كل شراء</div>
+  </div>
+  <div class="foot">ببلاش · بدون تطبيق</div>
+</div>
+<script src="/static/common.js"></script>
+<script src="/static/poster.js"></script>
+</body>
+</html>
