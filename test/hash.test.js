@@ -15,7 +15,7 @@ Object.assign(process.env, {
 delete process.env.ADMIN_PASSWORD;
 
 test('admin login with a password hash', async () => {
-  assert.match(hash, /^scrypt\$[0-9a-f]{32}\$[0-9a-f]{64}$/);
+  assert.match(hash, /^scrypt:[0-9a-f]{32}:[0-9a-f]{64}$/);
   const request = require('supertest');
   const app = require('../src/server');
   await request(app).post('/api/login').send({ role: 'admin', password: 'wrong' }).expect(401);

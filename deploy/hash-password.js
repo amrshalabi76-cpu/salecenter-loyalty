@@ -4,4 +4,5 @@
 const crypto = require('crypto');
 const pw = require('fs').readFileSync(0, 'utf8').replace(/\r?\n$/, '');
 const salt = crypto.randomBytes(16);
-console.log(`scrypt$${salt.toString('hex')}$${crypto.scryptSync(pw, salt, 32).toString('hex')}`);
+// ':' separators (not '$') so Docker Compose does not treat parts of it as variables.
+console.log(`scrypt:${salt.toString('hex')}:${crypto.scryptSync(pw, salt, 32).toString('hex')}`);

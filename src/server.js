@@ -105,7 +105,7 @@ const safeEq = (a, b) => {
 function checkAdminPassword(pw) {
   const p = String(pw || '');
   if (config.adminPasswordHash) {
-    const [algo, salt, hash] = config.adminPasswordHash.split('$');
+    const [algo, salt, hash] = config.adminPasswordHash.split(':');
     if (algo !== 'scrypt' || !salt || !hash) return false;
     const want = Buffer.from(hash, 'hex');
     const got = crypto.scryptSync(p, Buffer.from(salt, 'hex'), want.length);
