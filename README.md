@@ -60,7 +60,29 @@
 
 ---
 
-## التشغيل خطوة بخطوة
+## التشغيل السريع (بالسكربتات الجاهزة)
+
+على سيرفر Ubuntu 24.04 جديد:
+
+```bash
+# 1) ارفع ملف المشروع على السيرفر وفكّه
+scp salecenter-loyalty-server.zip root@SERVER_IP:/root/
+ssh root@SERVER_IP
+apt-get install -y unzip && unzip salecenter-loyalty-server.zip -d salecenter && cd salecenter
+
+# 2) تركيب كل إشي (Docker + https + نسخ احتياطي). بيطبعلك كلمة سر لوحة التحكم
+bash deploy/setup.sh loyalty.salecenter.ps
+
+# 3) شهادة Apple: بيعمل ملف pass.csr ترفعه على موقع Apple
+cd /opt/salecenter-loyalty && bash deploy/apple-csr.sh
+
+# 4) بعد ما تنزّل pass.cer من Apple وترفعه على السيرفر
+bash deploy/apple-cert.sh /root/pass.cer
+```
+
+السكربت الأخير بيتأكد إن الشهادة مطابقة، وبينزّل شهادة Apple الوسيطة، وبيعبّي الإعدادات لحاله، وبيشغّل Apple Wallet.
+
+## التشغيل خطوة بخطوة (يدوي)
 
 ### 1) السيرفر والدومين
 النظام لازم يكون على سيرفر عليه **https**، لأن Apple ما بتحدّث البطاقات بدونه.
