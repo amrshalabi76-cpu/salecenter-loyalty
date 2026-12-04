@@ -13,9 +13,13 @@ SITES="$DOMAIN${EXTRA_DOMAINS:+, $EXTRA_DOMAINS}"
 PUBLIC="${PUBLIC_DOMAIN:-$DOMAIN}"
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 
-echo "==> Installing Docker, Caddy, firewall"
+echo "==> Installing Docker + firewall"
+export DEBIAN_FRONTEND=noninteractive
 apt-get update -y
-DEBIAN_FRONTEND=noninteractive apt-get install -y docker.io docker-compose-v2 caddy ufw sqlite3 openssl curl
+apt-get install -y ca-certificates curl ufw sqlite3 openssl git
+if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; then
+  curl -fsSL https://get.docker.com | sh
+fi
 systemctl enable --now docker
 
 echo "==> Copying the app to $APP"
@@ -37,14 +41,15 @@ if [ ! -f .env ]; then
   chmod 600 /root/salecenter-admin-password.txt
 fi
 
-echo "==> HTTPS with Caddy for $DOMAIN"
-cat > /etc/caddy/Caddyfile <<CADDY
+echo "==> HTTPS (Caddy) for: $SITES"
+cat > Caddyfile <<CADDY
 $SITES {
   encode gzip
-  reverse_proxy 127.0.0.1:3000
+  reverse_proxy loyalty:3000
 }
 CADDY
-systemctl restart caddy
+# an older install may have Caddy on the host: stop it so the container gets ports 80/443
+systemctl disable --now caddy 2>/dev/null || true
 
 echo "==> Firewall"
 ufw allow OpenSSH >/dev/null

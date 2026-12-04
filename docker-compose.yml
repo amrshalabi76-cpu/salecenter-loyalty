@@ -10,3 +10,21 @@ services:
     volumes:
       - ./data:/app/data
       - ./certs:/app/certs:ro
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - loyalty
+
+volumes:
+  caddy_data:
+  caddy_config:
