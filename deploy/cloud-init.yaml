@@ -3,5 +3,5 @@
 # Change the 3 values marked <<< before pasting.
 runcmd:
   - apt-get update -y && apt-get install -y git
-  - git clone https://github.com/GITHUB_USER/salecenter-loyalty.git /root/salecenter   # <<< your GitHub repo
+  - git clone https://github.com/amrshalabi76-cpu/salecenter-loyalty.git /root/salecenter   # <<< your GitHub repo
   - ADMIN_PASSWORD='CHOOSE-A-LONG-PASSWORD' bash /root/salecenter/deploy/setup.sh loyalty.salecenter.ps > /root/setup.log 2>&1   # <<< admin password, <<< domain
