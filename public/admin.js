@@ -67,6 +67,11 @@
       save(formId, body, $(savedEl));
     });
   }
+  $('#urlForm').addEventListener('submit', e => {
+    e.preventDefault();
+    if (!confirm('تغيير رابط النظام؟ البوسترات المطبوعة بالرابط القديم بتضل شغّالة بس الأفضل تطبع جديد.')) return;
+    save('urlForm', { publicUrl: $('#publicUrl').value.trim() }, $('#urlSaved'));
+  });
   $('#pinForm').addEventListener('submit', e => {
     e.preventDefault();
     save('pinForm', { cashierPin: $('#cashierPin').value }, $('#pinSaved'));
@@ -223,7 +228,9 @@
     </ul><p class="mut" style="font-size:12.5px;margin:10px 0 0">رابط التسجيل: <span class="ltr">${esc(st.publicUrl)}/join</span></p>`;
   }
   async function loadSetup() {
-    renderStatus($('#setupStatus'), await api('/api/admin/status'));
+    const stx = await api('/api/admin/status');
+    renderStatus($('#setupStatus'), stx);
+    $('#publicUrl').value = stx.publicUrl;
     const [a, g] = await Promise.all([api('/api/admin/apple'), api('/api/admin/google')]);
     $('#appleState').innerHTML = a.enabled
       ? `<span class="ok-dot"></span><b>شغّال</b> · ${esc(a.passTypeId)} · Team ${esc(a.teamId)}${a.validTo ? ` · الشهادة بتخلص ${esc(fmtDay(new Date(a.validTo).toISOString()))} (جددها قبلها)` : ''}${a.source === 'env' ? ' · من ملف الإعدادات على السيرفر' : ''}`

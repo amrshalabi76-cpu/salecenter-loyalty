@@ -37,6 +37,7 @@ const DEFAULTS = {
     { id: 'b2', name: 'الفرع الثاني', lat: null, lng: null, radius: 150 },
   ],
 
+  publicUrl: '',                // overrides PUBLIC_URL (e.g. after moving to the real domain)
   cashierPinHash: '',           // set from admin; empty = cashier login disabled until set
 };
 
@@ -98,6 +99,12 @@ function update(patch) {
           return { id, name: str(b.name, 60) || `فرع ${i + 1}`, lat, lng, radius: Math.round(num(b.radius, 20, 1000, 150)), address: str(b.address, 120), phone: str(b.phone, 30), whatsapp: str(b.whatsapp, 30), hours: str(b.hours, 120) };
         });
         if (!next[k].length) throw Object.assign(new Error('لازم يكون في فرع واحد على الأقل'), { status: 400 });
+        break;
+      }
+      case 'publicUrl': {
+        const u = str(v, 200).replace(/\/+$/, '');
+        if (u && !/^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(u)) throw Object.assign(new Error('الرابط لازم يكون مثل https://loyalty.salecenter.ps'), { status: 400 });
+        next[k] = u.toLowerCase();
         break;
       }
       case 'cashierPin': {

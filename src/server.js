@@ -12,6 +12,7 @@ const appleSetup = require('./apple-setup');
 const googleSetup = require('./google-setup');
 appleSetup.load();
 googleSetup.load();
+if (require('./settings').get('publicUrl')) config.publicUrl = require('./settings').get('publicUrl');
 const db = require('./db');
 const settings = require('./settings');
 const core = require('./core');
@@ -287,8 +288,9 @@ admin.put('/settings', wrap(async (req, res) => {
   const before = settings.getAll();
   const next = settings.update(req.body || {});
   if (next.stampsRequired !== before.stampsRequired) core.resettleAll();
+  if (next.publicUrl !== before.publicUrl) config.publicUrl = next.publicUrl || (process.env.PUBLIC_URL || config.publicUrl).replace(/\/+$/, '');
   core.logEvent(null, 'settings', { staff: req.staff.name, note: Object.keys(req.body || {}).filter(k => k !== 'cashierPin').join(', ') });
-  const walletKeys = ['programName', 'storeName', 'stampsRequired', 'rewardTitle', 'rewardDescription', 'nearbyMessage', 'rewardReadyMessage', 'promoText', 'terms', 'phone', 'whatsapp', 'website', 'instagram', 'address', 'branches', 'minPurchase'];
+  const walletKeys = ['programName', 'storeName', 'stampsRequired', 'rewardTitle', 'rewardDescription', 'nearbyMessage', 'rewardReadyMessage', 'promoText', 'terms', 'phone', 'whatsapp', 'website', 'instagram', 'address', 'branches', 'minPurchase', 'publicUrl'];
   const changed = walletKeys.some(k => JSON.stringify(before[k]) !== JSON.stringify(next[k]));
   const walletResult = changed ? await wallet.refreshAll() : null;
   res.json({ settings: settings.publicView(next), walletRefreshed: changed, walletResult });

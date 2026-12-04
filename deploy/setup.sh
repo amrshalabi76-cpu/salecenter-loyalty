@@ -8,6 +8,9 @@ if [ -z "$DOMAIN" ]; then echo "Usage: bash deploy/setup.sh <domain>   e.g. loya
 if [ "$(id -u)" != "0" ]; then echo "Run as root (sudo -i)"; exit 1; fi
 
 APP=/opt/salecenter-loyalty
+# Optional: EXTRA_DOMAINS="1-2-3-4.sslip.io" (also served), PUBLIC_DOMAIN (the address used in cards/posters; default: DOMAIN)
+SITES="$DOMAIN${EXTRA_DOMAINS:+, $EXTRA_DOMAINS}"
+PUBLIC="${PUBLIC_DOMAIN:-$DOMAIN}"
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 
 echo "==> Installing Docker, Caddy, firewall"
@@ -26,7 +29,7 @@ mkdir -p data/certs && chown 1000:1000 data/certs && chmod 700 data/certs
 if [ ! -f .env ]; then
   ADMIN_PASS="${ADMIN_PASSWORD:-$(openssl rand -base64 18 | tr -d '/+=' | cut -c1-16)}"
   cp .env.example .env
-  sed -i "s#^PUBLIC_URL=.*#PUBLIC_URL=https://$DOMAIN#" .env
+  sed -i "s#^PUBLIC_URL=.*#PUBLIC_URL=https://$PUBLIC#" .env
   sed -i "s#^ADMIN_PASSWORD=.*#ADMIN_PASSWORD=$ADMIN_PASS#" .env
   sed -i "s#^APPLE_PASS_TYPE_ID=.*#APPLE_PASS_TYPE_ID=#; s#^APPLE_TEAM_ID=.*#APPLE_TEAM_ID=#" .env
   chmod 600 .env
@@ -36,7 +39,7 @@ fi
 
 echo "==> HTTPS with Caddy for $DOMAIN"
 cat > /etc/caddy/Caddyfile <<CADDY
-$DOMAIN {
+$SITES {
   encode gzip
   reverse_proxy 127.0.0.1:3000
 }
@@ -60,8 +63,8 @@ sleep 4
 if curl -fsS http://127.0.0.1:3000/health >/dev/null; then echo "App is running."; else echo "App did not start, check: docker compose logs"; fi
 echo
 echo "=================================================="
-echo " Admin:    https://$DOMAIN/admin"
+echo " Admin:    https://$PUBLIC/admin"
 echo " Password: $(cat /root/salecenter-admin-password.txt 2>/dev/null || echo '(see ADMIN_PASSWORD in .env)')"
-echo " Cashier:  https://$DOMAIN/cashier"
+echo " Cashier:  https://$PUBLIC/cashier"
 echo " Next: bash deploy/apple-csr.sh   (Apple Wallet certificate)"
 echo "=================================================="
