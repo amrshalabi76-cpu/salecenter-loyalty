@@ -75,6 +75,37 @@ CREATE TABLE IF NOT EXISTS staff_sessions (
 );
 `);
 
+db.exec(`
+-- Mobile app
+CREATE TABLE IF NOT EXISTS otp_codes (
+  phone        TEXT PRIMARY KEY,
+  code_hash    TEXT NOT NULL,
+  expires_at   INTEGER NOT NULL,
+  attempts     INTEGER NOT NULL DEFAULT 0,
+  sends        INTEGER NOT NULL DEFAULT 0,      -- sends in the current window
+  window_start INTEGER NOT NULL,
+  last_sent    INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS app_sessions (
+  token_hash  TEXT PRIMARY KEY,
+  customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+  platform    TEXT NOT NULL DEFAULT '',
+  push_token  TEXT,
+  created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  last_seen   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS app_sessions_customer ON app_sessions(customer_id);
+CREATE TABLE IF NOT EXISTS offers (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  title      TEXT NOT NULL DEFAULT '',
+  body       TEXT NOT NULL,
+  ends_at    TEXT,                 -- YYYY-MM-DD (inclusive) or NULL
+  active     INTEGER NOT NULL DEFAULT 1,
+  notified   INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+`);
+
 // ---- migrations (add columns to databases created by older versions) ----
 const hasCol = (t, c) => db.prepare(`PRAGMA table_info(${t})`).all().some(r => r.name === c);
 if (!hasCol('events', 'branch')) db.exec("ALTER TABLE events ADD COLUMN branch TEXT NOT NULL DEFAULT ''");

@@ -8,6 +8,10 @@ const rateLimit = require('express-rate-limit');
 const QRCode = require('qrcode');
 
 const config = require('./config');
+const appleSetup = require('./apple-setup');
+const googleSetup = require('./google-setup');
+appleSetup.load();
+googleSetup.load();
 const db = require('./db');
 const settings = require('./settings');
 const core = require('./core');
@@ -15,6 +19,8 @@ const images = require('./images');
 const apple = require('./apple');
 const google = require('./google');
 const wallet = require('./wallet');
+appleSetup.setOnChange(() => apple.close());
+googleSetup.setOnChange(() => { google.resetClient(); google.syncClass().catch(e => console.warn('[google] class sync failed', e.message)); });
 
 const PUB = path.join(config.root, 'public');
 const app = express();
@@ -335,6 +341,16 @@ admin.get('/join-qr.svg', wrap(async (req, res) => {
   const svg = await QRCode.toString(`${config.publicUrl}/join${b ? `?b=${b}` : ''}`, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#1E1F23', light: '#FFFFFF' } });
   res.type('image/svg+xml').send(svg);
 }));
+admin.get('/apple', (req, res) => res.json(appleSetup.status()));
+admin.post('/apple/csr', (req, res) => res.json({ csr: appleSetup.createCsr() }));
+admin.post('/apple/cert', express.json({ limit: '1mb' }), wrap(async (req, res) => {
+  const { cer, wwdr } = req.body || {};
+  if (!cer) return res.status(400).json({ error: 'اختار ملف pass.cer' });
+  const st = await appleSetup.installCert(Buffer.from(String(cer), 'base64'), wwdr ? Buffer.from(String(wwdr), 'base64') : null);
+  res.json(st);
+}));
+admin.get('/google', (req, res) => res.json(googleSetup.status()));
+admin.post('/google', express.json({ limit: '1mb' }), (req, res) => res.json(googleSetup.save(req.body || {})));
 admin.post('/wallet/sync', wrap(async (req, res) => res.json(await wallet.refreshAll())));
 app.use('/api/admin', admin);
 

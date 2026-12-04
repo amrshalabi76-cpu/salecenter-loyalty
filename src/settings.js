@@ -48,7 +48,7 @@ function getAll() {
     try { out[row.key] = JSON.parse(row.value); } catch { /* ignore */ }
   }
   // Older versions stored branches without ids / names.
-  if (Array.isArray(out.branches)) out.branches = out.branches.map((b, i) => ({ id: b.id || `b${i + 1}`, name: b.name || `فرع ${i + 1}`, lat: b.lat ?? null, lng: b.lng ?? null, radius: b.radius || 150, address: b.address || '' }));
+  if (Array.isArray(out.branches)) out.branches = out.branches.map((b, i) => ({ id: b.id || `b${i + 1}`, name: b.name || `فرع ${i + 1}`, lat: b.lat ?? null, lng: b.lng ?? null, radius: b.radius || 150, address: b.address || '', phone: b.phone || '', whatsapp: b.whatsapp || '', hours: b.hours || '' }));
   return out;
 }
 
@@ -95,7 +95,7 @@ function update(patch) {
           used.add(id);
           let lat = num(b.lat, -90, 90, null, 7), lng = num(b.lng, -180, 180, null, 7);
           if (lat === null || lng === null || (lat === 0 && lng === 0)) { lat = null; lng = null; }
-          return { id, name: str(b.name, 60) || `فرع ${i + 1}`, lat, lng, radius: Math.round(num(b.radius, 20, 1000, 150)), address: str(b.address, 120) };
+          return { id, name: str(b.name, 60) || `فرع ${i + 1}`, lat, lng, radius: Math.round(num(b.radius, 20, 1000, 150)), address: str(b.address, 120), phone: str(b.phone, 30), whatsapp: str(b.whatsapp, 30), hours: str(b.hours, 120) };
         });
         if (!next[k].length) throw Object.assign(new Error('لازم يكون في فرع واحد على الأقل'), { status: 400 });
         break;

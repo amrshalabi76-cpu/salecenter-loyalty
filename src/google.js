@@ -10,8 +10,9 @@ const G = config.google;
 const classId = () => `${G.issuerId}.${G.classSuffix}`;
 const objectId = c => `${G.issuerId}.c_${c.serial.replace(/[^A-Za-z0-9]/g, '')}`;
 
-let client = null;
+let client = null, override = null;
 async function http() {
+  if (override) return override;
   if (!client) {
     const auth = new GoogleAuth({ credentials: G.serviceAccount, scopes: ['https://www.googleapis.com/auth/wallet_object.issuer'] });
     client = await auth.getClient();
@@ -142,4 +143,4 @@ async function expireObject(c) {
   await api('PATCH', `/loyaltyObject/${objectId(c)}`, { state: 'INACTIVE' });
 }
 
-module.exports = { _setClient: c => { client = c; }, classBody, objectBody, saveUrl, syncClass, updateObject, addObjectMessage, broadcast, expireObject, classId, objectId };
+module.exports = { _setClient: c => { override = c; }, resetClient: () => { client = null; }, classBody, objectBody, saveUrl, syncClass, updateObject, addObjectMessage, broadcast, expireObject, classId, objectId };

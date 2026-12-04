@@ -79,5 +79,6 @@
 code{background:#EEEFF1;border-radius:5px;padding:0 5px;direction:ltr;unicode-bidi:isolate}
 tr.click{cursor:pointer}
 tr.click:hover td{background:#FBFBFB}
+.steps-list{padding-inline-start:20px;margin:8px 0 0;display:grid;gap:10px;font-size:14.5px}
 .ok-dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-inline-end:6px;background:var(--ok)}
 .ok-dot.off{background:var(--bad)}

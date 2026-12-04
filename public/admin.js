@@ -215,14 +215,56 @@
   function renderStatus(el, st) {
     const line = (ok, label, hint) => `<li><span><span class="ok-dot ${ok ? '' : 'off'}"></span>${label}</span><span class="mut" style="font-size:13px">${hint}</span></li>`;
     el.innerHTML = `<h3>حالة الربط</h3><ul class="list">
-      ${line(st.apple.enabled, 'Apple Wallet', st.apple.enabled ? `${st.appleDevices} جهاز مسجّل` : 'ناقص شهادات Apple (شوف الدليل)')}
+      ${line(st.apple.enabled, 'Apple Wallet', st.apple.enabled ? `${st.appleDevices} جهاز مسجّل` : 'اتبع خطوات «تشغيل Apple Wallet» بالإعدادات')}
       ${line(st.apple.https, 'تحديث تلقائي لبطاقات Apple', st.apple.https ? 'شغّال' : 'بدها رابط https')}
-      ${line(st.google.enabled, 'Google Wallet', st.google.enabled ? st.google.classId : 'ناقص حساب Google Wallet (شوف الدليل)')}
+      ${line(st.google.enabled, 'Google Wallet', st.google.enabled ? st.google.classId : 'اتبع خطوات «تشغيل Google Wallet» بالإعدادات')}
       ${(() => { const all = S.branches || []; const geo = all.filter(b => b.lat != null && b.lng != null); return line(geo.length === all.length && geo.length > 0, 'إشعار قرب المحل', geo.length === all.length ? `${geo.length} فروع عليها موقع` : `${geo.length} من ${all.length} فروع عليها موقع. كمّل من "الفروع والموقع"`); })()}
       ${line(S.cashierPinSet, 'رمز الكاشير', S.cashierPinSet ? 'محدد' : 'لسا ما انحط')}
     </ul><p class="mut" style="font-size:12.5px;margin:10px 0 0">رابط التسجيل: <span class="ltr">${esc(st.publicUrl)}/join</span></p>`;
   }
-  async function loadSetup() { renderStatus($('#setupStatus'), await api('/api/admin/status')); }
+  async function loadSetup() {
+    renderStatus($('#setupStatus'), await api('/api/admin/status'));
+    const [a, g] = await Promise.all([api('/api/admin/apple'), api('/api/admin/google')]);
+    $('#appleState').innerHTML = a.enabled
+      ? `<span class="ok-dot"></span><b>شغّال</b> · ${esc(a.passTypeId)} · Team ${esc(a.teamId)}${a.validTo ? ` · الشهادة بتخلص ${esc(fmtDay(new Date(a.validTo).toISOString()))} (جددها قبلها)` : ''}${a.source === 'env' ? ' · من ملف الإعدادات على السيرفر' : ''}`
+      : '<span class="ok-dot off"></span>لسا مش شغّال. اتبع الخطوات:';
+    $('#appleCard ol').classList.toggle('hidden', a.source === 'env');
+    $('#googleState').innerHTML = g.enabled
+      ? `<span class="ok-dot"></span><b>شغّال</b> · Issuer ${esc(g.issuerId)} · ${esc(g.serviceAccountEmail || '')}`
+      : '<span class="ok-dot off"></span>لسا مش شغّال. لحد ما يشتغل، زبائن الأندرويد بيستخدموا بطاقة الويب.';
+    $('#googleCard ol').classList.toggle('hidden', g.source === 'env');
+  }
+  const fileB64 = f => new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = bad; r.readAsDataURL(f); });
+  $('#appleCsrBtn').addEventListener('click', async () => {
+    try {
+      const { csr } = await api('/api/admin/apple/csr', { method: 'POST', body: {} });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csr], { type: 'application/pkcs10' }));
+      a.download = 'pass.csr'; a.click();
+      toast('تم تنزيل pass.csr');
+    } catch (err) { toast(err.message, 'bad'); }
+  });
+  $('#appleCerBtn').addEventListener('click', async () => {
+    const f = $('#appleCer').files[0];
+    if (!f) return toast('اختار ملف pass.cer', 'bad');
+    const btn = $('#appleCerBtn'); btn.disabled = true;
+    try {
+      const body = { cer: await fileB64(f) };
+      if ($('#appleWwdr').files[0]) body.wwdr = await fileB64($('#appleWwdr').files[0]);
+      await api('/api/admin/apple/cert', { method: 'POST', body });
+      toast('🎉 Apple Wallet اشتغل!', 'ok', 5000);
+      loadSetup();
+    } catch (err) { toast(err.message, 'bad', 6000); } finally { btn.disabled = false; }
+  });
+  $('#gSaveBtn').addEventListener('click', async () => {
+    const f = $('#gKey').files[0];
+    if (!f) return toast('اختار ملف المفتاح JSON', 'bad');
+    try {
+      await api('/api/admin/google', { method: 'POST', body: { issuerId: $('#gIssuer').value, serviceAccount: await f.text() } });
+      toast('🎉 Google Wallet اشتغل!', 'ok', 5000);
+      loadSetup();
+    } catch (err) { toast(err.message, 'bad', 6000); }
+  });
 
   // ---------- customers ----------
   let custOffset = 0, custQ = '', searchTimer;

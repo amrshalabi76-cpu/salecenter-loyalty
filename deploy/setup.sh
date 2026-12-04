@@ -21,9 +21,10 @@ if [ "$SRC" != "$APP" ]; then cp -a "$SRC"/. "$APP"/; fi
 cd "$APP"
 mkdir -p data certs
 chown -R 1000:1000 data certs     # the container runs as uid 1000
+mkdir -p data/certs && chown 1000:1000 data/certs && chmod 700 data/certs
 
 if [ ! -f .env ]; then
-  ADMIN_PASS="$(openssl rand -base64 18 | tr -d '/+=' | cut -c1-16)"
+  ADMIN_PASS="${ADMIN_PASSWORD:-$(openssl rand -base64 18 | tr -d '/+=' | cut -c1-16)}"
   cp .env.example .env
   sed -i "s#^PUBLIC_URL=.*#PUBLIC_URL=https://$DOMAIN#" .env
   sed -i "s#^ADMIN_PASSWORD=.*#ADMIN_PASSWORD=$ADMIN_PASS#" .env

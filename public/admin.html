@@ -197,6 +197,40 @@
           <div class="card" style="margin-top:18px" id="setupStatus"></div>
         </div>
       </div>
+
+      <div class="grid2" style="margin-top:18px">
+        <div class="card" id="appleCard">
+          <h3>تشغيل Apple Wallet</h3>
+          <p id="appleState" class="mut" style="font-size:14px"></p>
+          <ol class="steps-list">
+            <li>نزّل ملف الطلب: <button class="btn sm" type="button" id="appleCsrBtn">تنزيل pass.csr</button></li>
+            <li>افتح <a href="https://developer.apple.com/account/resources/identifiers/list/passTypeId" target="_blank" rel="noopener">صفحة Pass Type IDs عند Apple</a>، واعمل واحد جديد (مثلاً <code>pass.ps.salecenter.loyalty</code>) إذا ما عندك.</li>
+            <li>افتحه واضغط <b>Create Certificate</b>، وارفع ملف <code>pass.csr</code>، وبعدين نزّل الملف <code>pass.cer</code>.</li>
+            <li>ارفع <code>pass.cer</code> هون:
+              <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap">
+                <input type="file" id="appleCer" accept=".cer,.pem,.crt">
+                <button class="btn sm" type="button" id="appleCerBtn">رفع وتشغيل</button>
+              </div>
+            </li>
+          </ol>
+          <details style="margin-top:8px"><summary class="mut" style="font-size:13px;cursor:pointer">إذا ما زبط تنزيل شهادة Apple الوسيطة تلقائياً</summary>
+            <p class="mut" style="font-size:13px">نزّل <a href="https://www.apple.com/certificateauthority/AppleWWDRCAG4.cer" target="_blank" rel="noopener">AppleWWDRCAG4.cer</a> واختاره هون قبل الرفع: <input type="file" id="appleWwdr" accept=".cer,.pem,.crt"></p>
+          </details>
+        </div>
+        <div class="card" id="googleCard">
+          <h3>تشغيل Google Wallet</h3>
+          <p id="googleState" class="mut" style="font-size:14px"></p>
+          <ol class="steps-list">
+            <li>من <a href="https://pay.google.com/business/console" target="_blank" rel="noopener">كونسول Google Wallet</a> خذ رقم <b>Issuer ID</b>.</li>
+            <li>من <a href="https://console.cloud.google.com/iam-admin/serviceaccounts" target="_blank" rel="noopener">Google Cloud</a> اعمل Service account، وفعّل <b>Google Wallet API</b>، ونزّل مفتاح JSON.</li>
+            <li>بكونسول Google Wallet، من <b>Users</b>، ضيف إيميل الـ Service account.</li>
+            <li>عبّي هون:
+              <div class="field" style="margin-top:8px"><label for="gIssuer">Issuer ID</label><input class="input ltr num" id="gIssuer" style="text-align:right"></div>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><input type="file" id="gKey" accept=".json"><button class="btn sm" type="button" id="gSaveBtn">حفظ وتشغيل</button></div>
+            </li>
+          </ol>
+        </div>
+      </div>
     </section>
   </main>
 </div>

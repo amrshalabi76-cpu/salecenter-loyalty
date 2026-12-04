@@ -60,6 +60,22 @@ const config = {
   },
 };
 
+config.whatsapp = {
+  token: e.WHATSAPP_TOKEN || '',
+  phoneNumberId: e.WHATSAPP_PHONE_NUMBER_ID || '',
+  template: e.WHATSAPP_OTP_TEMPLATE || 'otp_code',
+  lang: e.WHATSAPP_OTP_LANG || 'ar',
+  apiBase: e.WHATSAPP_API_BASE || 'https://graph.facebook.com/v21.0',
+};
+config.whatsapp.enabled = !!(config.whatsapp.token && config.whatsapp.phoneNumberId);
+config.app = {
+  otpDev: e.APP_OTP_DEV === '1',            // print codes to the server log instead of WhatsApp (testing only)
+  reviewPhone: e.APP_REVIEW_PHONE || '',    // fixed login for Apple/Google reviewers
+  reviewCode: e.APP_REVIEW_CODE || '',
+  expoPushUrl: e.EXPO_PUSH_URL || 'https://exp.host/--/api/v2/push/send',
+  expoAccessToken: e.EXPO_ACCESS_TOKEN || '',
+};
+
 config.apple.enabled = !!(config.apple.passTypeId && config.apple.teamId && config.apple.signerCert && config.apple.signerKey && config.apple.wwdr);
 config.google.enabled = !!(config.google.issuerId && config.google.serviceAccount);
 
