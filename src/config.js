@@ -35,6 +35,8 @@ const config = {
   publicUrl: (e.PUBLIC_URL || 'http://localhost:3000').replace(/\/+$/, ''),
   dataDir: e.DATA_DIR ? path.resolve(ROOT, e.DATA_DIR) : path.join(ROOT, 'data'),
   adminPassword: e.ADMIN_PASSWORD || '',
+  // Alternative to ADMIN_PASSWORD: scrypt$<salt hex>$<hash hex> (make one with: node deploy/hash-password.js)
+  adminPasswordHash: e.ADMIN_PASSWORD_HASH || '',
   sessionSecret: e.SESSION_SECRET || '',
   trustProxy: e.TRUST_PROXY !== '0',
 

@@ -102,6 +102,18 @@ const safeEq = (a, b) => {
   return crypto.timingSafeEqual(x, y);
 };
 
+function checkAdminPassword(pw) {
+  const p = String(pw || '');
+  if (config.adminPasswordHash) {
+    const [algo, salt, hash] = config.adminPasswordHash.split('$');
+    if (algo !== 'scrypt' || !salt || !hash) return false;
+    const want = Buffer.from(hash, 'hex');
+    const got = crypto.scryptSync(p, Buffer.from(salt, 'hex'), want.length);
+    return want.length > 0 && crypto.timingSafeEqual(got, want);
+  }
+  return safeEq(p, config.adminPassword);
+}
+
 const json = express.json({ limit: '200kb' });
 
 // ---------- static ----------
@@ -200,8 +212,8 @@ const loginLimiter = limiter(10);
 app.post('/api/login', loginLimiter, json, (req, res) => {
   const { role, password, pin, name } = req.body || {};
   if (role === 'admin') {
-    if (!config.adminPassword) return res.status(503).json({ error: 'ADMIN_PASSWORD مش معرّف بالسيرفر' });
-    if (!safeEq(password || '', config.adminPassword)) return res.status(401).json({ error: 'كلمة السر غلط' });
+    if (!config.adminPassword && !config.adminPasswordHash) return res.status(503).json({ error: 'ADMIN_PASSWORD مش معرّف بالسيرفر' });
+    if (!checkAdminPassword(password)) return res.status(401).json({ error: 'كلمة السر غلط' });
     createSession(req, res, 'admin', 'المدير');
     return res.json({ role: 'admin' });
   }
@@ -374,7 +386,7 @@ if (require.main === module) {
     console.log(`Sale Center loyalty running on :${config.port} (${config.publicUrl})`);
     console.log(`  Apple Wallet: ${config.apple.enabled ? 'ON' : 'OFF (missing certificates)'}`);
     console.log(`  Google Wallet: ${config.google.enabled ? 'ON' : 'OFF (missing issuer / service account)'}`);
-    if (!config.adminPassword) console.warn('  ⚠ ADMIN_PASSWORD is not set: admin login disabled');
+    if (!config.adminPassword && !config.adminPasswordHash) console.warn('  ⚠ ADMIN_PASSWORD is not set: admin login disabled');
     google.syncClass().catch(e => console.warn('[google] class sync failed', e.message));
   });
 }

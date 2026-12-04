@@ -34,11 +34,15 @@ if [ ! -f .env ]; then
   ADMIN_PASS="${ADMIN_PASSWORD:-$(openssl rand -base64 18 | tr -d '/+=' | cut -c1-16)}"
   cp .env.example .env
   sed -i "s#^PUBLIC_URL=.*#PUBLIC_URL=https://$PUBLIC#" .env
-  sed -i "s#^ADMIN_PASSWORD=.*#ADMIN_PASSWORD=$ADMIN_PASS#" .env
+  if [ -n "${ADMIN_PASSWORD_HASH:-}" ]; then
+    sed -i "s#^ADMIN_PASSWORD=.*#ADMIN_PASSWORD_HASH=$ADMIN_PASSWORD_HASH#" .env
+    ADMIN_PASS=""
+  else
+    sed -i "s#^ADMIN_PASSWORD=.*#ADMIN_PASSWORD=$ADMIN_PASS#" .env
+  fi
   sed -i "s#^APPLE_PASS_TYPE_ID=.*#APPLE_PASS_TYPE_ID=#; s#^APPLE_TEAM_ID=.*#APPLE_TEAM_ID=#" .env
   chmod 600 .env
-  echo "$ADMIN_PASS" > /root/salecenter-admin-password.txt
-  chmod 600 /root/salecenter-admin-password.txt
+  if [ -n "$ADMIN_PASS" ]; then echo "$ADMIN_PASS" > /root/salecenter-admin-password.txt; chmod 600 /root/salecenter-admin-password.txt; fi
 fi
 
 echo "==> HTTPS (Caddy) for: $SITES"
@@ -69,7 +73,7 @@ if curl -fsS http://127.0.0.1:3000/health >/dev/null; then echo "App is running.
 echo
 echo "=================================================="
 echo " Admin:    https://$PUBLIC/admin"
-echo " Password: $(cat /root/salecenter-admin-password.txt 2>/dev/null || echo '(see ADMIN_PASSWORD in .env)')"
+echo " Password: $( [ -f /root/salecenter-admin-password.txt ] && echo 'saved in /root/salecenter-admin-password.txt' || echo '(the one you chose)')"
 echo " Cashier:  https://$PUBLIC/cashier"
 echo " Next: bash deploy/apple-csr.sh   (Apple Wallet certificate)"
 echo "=================================================="
