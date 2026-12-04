@@ -60,6 +60,10 @@
         <h3>الفروع</h3>
         <table><thead><tr><th>الفرع</th><th>أختام اليوم</th><th>أختام 30 يوم</th><th>مبيعات 30 يوم ₪</th><th>تسجيل جديد</th><th>هدايا مستلمة</th></tr></thead><tbody id="branchStats"></tbody></table>
       </div>
+      <div class="card" style="margin-top:18px;overflow-x:auto">
+        <h3>الموظفين</h3>
+        <table><thead><tr><th>الموظف</th><th>أختام اليوم</th><th>أختام 30 يوم</th><th>تسجيل زبائن</th><th>هدايا سلّمها</th></tr></thead><tbody id="staffStats"></tbody></table>
+      </div>
       <div class="card" id="walletStatus" style="margin-top:18px"></div>
     </section>
 
@@ -183,6 +187,19 @@
           <div class="savebar"><button class="btn">حفظ</button><span class="mut" id="storeSaved"></span></div>
         </form>
         <div>
+          <div class="card" id="staffCard" style="margin-bottom:18px">
+            <h3>الموظفين</h3>
+            <p class="mut" style="font-size:13.5px;margin-top:-6px">كل موظف بيدخل على شاشة الكاشير باسمه ورمزه، وكل ختم بيتسجّل باسمه. لما تضيف أول موظف، الرمز العام بيتوقف.</p>
+            <table><tbody id="staffRows"></tbody></table>
+            <form id="staffForm" style="margin-top:12px">
+              <div class="row2">
+                <div class="field"><label for="sfName">اسم الموظف</label><input class="input" id="sfName" maxlength="30" placeholder="مثلاً: أحمد"></div>
+                <div class="field"><label for="sfPin">رمزه (4-8 أرقام)</label><input class="input ltr" id="sfPin" inputmode="numeric" maxlength="8" autocomplete="new-password" style="text-align:right"></div>
+              </div>
+              <div class="field"><label for="sfBranch">الفرع</label><select class="input" id="sfBranch"></select></div>
+              <div class="savebar"><button class="btn sm">+ إضافة موظف</button></div>
+            </form>
+          </div>
           <form class="card" id="pinForm">
             <h3>رمز الكاشير</h3>
             <p class="mut" style="font-size:13.5px" id="pinState"></p>

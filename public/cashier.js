@@ -18,25 +18,48 @@
     loadLog();
     setInterval(loadLog, 30000);
   }
+  let staffList = [], branchList = [];
+  function syncBranchField() {
+    const emp = staffList.find(s => String(s.id) === $('#lstaff').value);
+    const fixed = emp && emp.branch;
+    if (fixed) $('#lbranch').value = emp.branch;
+    $('#lbranchField').classList.toggle('hidden', branchList.length < 2 || !!fixed);
+  }
   async function showLogin() {
     $('#app').classList.add('hidden');
     $('#loginView').classList.remove('hidden');
     try {
-      const { branches } = await api('/api/branches');
+      const [{ branches }, { staff }] = await Promise.all([api('/api/branches'), api('/api/staff-list')]);
+      branchList = branches; staffList = staff;
       $('#lbranch').innerHTML = (branches.length > 1 ? '<option value="">اختار الفرع…</option>' : '') + branches.map(b => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('');
-      $('#lbranchField').classList.toggle('hidden', branches.length < 2);
       const last = localStorage.getItem('sc_branch');
       if (last && branches.some(b => b.id === last)) $('#lbranch').value = last;
+      const useStaff = staff.length > 0;
+      $('#lstaffField').classList.toggle('hidden', !useStaff);
+      $('#lnameField').classList.toggle('hidden', useStaff);
+      $('#lpinLabel').textContent = useStaff ? 'رمزك الشخصي' : 'رمز الكاشير';
+      if (useStaff) {
+        $('#lstaff').innerHTML = '<option value="">اختار اسمك…</option>' + staff.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('');
+        const lastStaff = localStorage.getItem('sc_staff_id');
+        if (lastStaff && staff.some(s => String(s.id) === lastStaff)) $('#lstaff').value = lastStaff;
+      }
+      syncBranchField();
     } catch { /* ignore */ }
     $('#lname').value = localStorage.getItem('sc_staff') || '';
-    ($('#lname').value ? $('#lpin') : $('#lname')).focus();
+    ($('#lstaff').value || $('#lname').value ? $('#lpin') : (staffList.length ? $('#lstaff') : $('#lname'))).focus();
   }
+  $('#lstaff').addEventListener('change', () => { syncBranchField(); $('#lpin').focus(); });
   $('#loginForm').addEventListener('submit', async e => {
     e.preventDefault();
     $('#lerr').textContent = '';
     try {
-      await api('/api/login', { method: 'POST', body: { role: 'cashier', name: $('#lname').value, pin: $('#lpin').value, branch: $('#lbranch').value } });
+      const body = staffList.length
+        ? { role: 'cashier', staffId: $('#lstaff').value, pin: $('#lpin').value, branch: $('#lbranch').value }
+        : { role: 'cashier', name: $('#lname').value, pin: $('#lpin').value, branch: $('#lbranch').value };
+      if (staffList.length && !body.staffId) throw new Error('اختار اسمك من القائمة');
+      await api('/api/login', { method: 'POST', body });
       localStorage.setItem('sc_staff', $('#lname').value);
+      if (body.staffId) localStorage.setItem('sc_staff_id', body.staffId);
       localStorage.setItem('sc_branch', $('#lbranch').value);
       $('#lpin').value = '';
       boot();

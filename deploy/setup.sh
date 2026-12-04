@@ -63,6 +63,12 @@ ufw --force enable >/dev/null
 echo "==> Starting the app"
 docker compose up -d --build
 
+if [ -d /root/salecenter/.git ]; then
+  echo "==> Auto-update from GitHub every 5 minutes"
+  chmod +x /root/salecenter/deploy/autoupdate.sh
+  echo '*/5 * * * * root /root/salecenter/deploy/autoupdate.sh >> /var/log/salecenter-update.log 2>&1' > /etc/cron.d/salecenter-autoupdate
+fi
+
 echo "==> Daily backup at 03:00"
 cat > /etc/cron.d/salecenter-backup <<CRON
 0 3 * * * root DATA_DIR=$APP/data $APP/scripts-backup.sh

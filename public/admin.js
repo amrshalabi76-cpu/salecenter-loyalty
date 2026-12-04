@@ -176,6 +176,7 @@
       return `<li><span><b>${esc(c.name)}</b> <span class="mut num">${c.stamps}/${S.stampsRequired}</span></span><a class="btn sm ghost" target="_blank" rel="noopener" href="https://wa.me/${esc(c.phone.replace(/^0/, '970'))}?text=${encodeURIComponent(msg)}">واتساب</a></li>`;
     }).join('') : '<li class="mut">ما في حدا حالياً</li>';
     $('#branchStats').innerHTML = st.branches.map(b => `<tr><td><b>${esc(b.name)}</b></td><td class="num">${b.stampsToday}</td><td class="num">${b.stamps30}</td><td class="num">${Math.round(b.sales30)}</td><td class="num">${b.joins30}</td><td class="num">${b.redeems30}</td></tr>`).join('');
+    $('#staffStats').innerHTML = (st.staff || []).map(s => `<tr><td><b>${esc(s.name)}</b></td><td class="num">${s.stampsToday}</td><td class="num">${s.stamps30}</td><td class="num">${s.joins30}</td><td class="num">${s.redeems30}</td></tr>`).join('') || '<tr><td colspan="5" class="mut">لسا ما في عمليات</td></tr>';
     renderStatus($('#walletStatus'), status);
   }
 
@@ -227,7 +228,58 @@
       ${line(S.cashierPinSet, 'رمز الكاشير', S.cashierPinSet ? 'محدد' : 'لسا ما انحط')}
     </ul><p class="mut" style="font-size:12.5px;margin:10px 0 0">رابط التسجيل: <span class="ltr">${esc(st.publicUrl)}/join</span></p>`;
   }
+  // ---------- staff accounts ----------
+  function branchOptions(sel) {
+    return '<option value="">أي فرع (بيختار لما يدخل)</option>' + (S.branches || []).map(b => `<option value="${esc(b.id)}" ${b.id === sel ? 'selected' : ''}>${esc(b.name)}</option>`).join('');
+  }
+  async function loadStaff() {
+    const { staff } = await api('/api/admin/staff');
+    $('#sfBranch').innerHTML = branchOptions('');
+    $('#staffRows').innerHTML = staff.map(s => `
+      <tr data-id="${s.id}">
+        <td><b>${esc(s.name)}</b>${s.active ? '' : ' <span class="pill gray">موقوف</span>'}<div class="mut" style="font-size:12px">${s.last_login ? 'آخر دخول ' + esc(fmtDate(s.last_login)) : 'لسا ما دخل'}</div></td>
+        <td><select class="input sf-branch" style="height:38px;font-size:14px">${branchOptions(s.branch)}</select></td>
+        <td style="white-space:nowrap">
+          <button class="btn sm ghost sf-pin" type="button">تغيير الرمز</button>
+          <button class="btn sm ghost sf-toggle" type="button">${s.active ? 'إيقاف' : 'تفعيل'}</button>
+          <button class="btn sm ghost sf-del" type="button" aria-label="حذف">✕</button>
+        </td>
+      </tr>`).join('') || '<tr><td class="mut">لسا ما في موظفين. حالياً الكاشير بيدخل بالرمز العام.</td></tr>';
+  }
+  $('#staffForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    try {
+      await api('/api/admin/staff', { method: 'POST', body: { name: $('#sfName').value, pin: $('#sfPin').value, branch: $('#sfBranch').value } });
+      $('#sfName').value = ''; $('#sfPin').value = '';
+      toast('انضاف الموظف ✓');
+      loadStaff();
+    } catch (err) { toast(err.message, 'bad'); }
+  });
+  $('#staffRows').addEventListener('click', async e => {
+    const tr = e.target.closest('tr[data-id]'); if (!tr) return;
+    const id = tr.dataset.id;
+    try {
+      if (e.target.closest('.sf-pin')) {
+        const pin = prompt('الرمز الجديد (4-8 أرقام):'); if (!pin) return;
+        await api(`/api/admin/staff/${id}`, { method: 'PATCH', body: { pin } }); toast('تغيّر الرمز ✓');
+      } else if (e.target.closest('.sf-toggle')) {
+        const on = e.target.textContent.trim() === 'تفعيل';
+        await api(`/api/admin/staff/${id}`, { method: 'PATCH', body: { active: on } }); toast(on ? 'تفعّل ✓' : 'انوقف ✓');
+      } else if (e.target.closest('.sf-del')) {
+        if (!confirm('حذف الموظف؟ العمليات اللي عملها بتضل بالسجل باسمه.')) return;
+        await api(`/api/admin/staff/${id}`, { method: 'DELETE', body: {} }); toast('انحذف');
+      } else return;
+      loadStaff();
+    } catch (err) { toast(err.message, 'bad'); }
+  });
+  $('#staffRows').addEventListener('change', async e => {
+    const sel = e.target.closest('.sf-branch'); if (!sel) return;
+    try { await api(`/api/admin/staff/${sel.closest('tr').dataset.id}`, { method: 'PATCH', body: { branch: sel.value } }); toast('انحفظ ✓'); }
+    catch (err) { toast(err.message, 'bad'); }
+  });
+
   async function loadSetup() {
+    loadStaff();
     const stx = await api('/api/admin/status');
     renderStatus($('#setupStatus'), stx);
     $('#publicUrl').value = stx.publicUrl;

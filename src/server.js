@@ -20,6 +20,7 @@ const images = require('./images');
 const apple = require('./apple');
 const google = require('./google');
 const wallet = require('./wallet');
+const staffAccounts = require('./staff');
 appleSetup.setOnChange(() => apple.close());
 googleSetup.setOnChange(() => { google.resetClient(); google.syncClass().catch(e => console.warn('[google] class sync failed', e.message)); });
 
@@ -75,9 +76,9 @@ function staffCustomer(c) {
 
 // ---------- staff sessions ----------
 const SESSION_HOURS = { admin: 12, cashier: 16 };
-function createSession(req, res, role, name, branch = '') {
+function createSession(req, res, role, name, branch = '', staffId = null) {
   const token = crypto.randomBytes(32).toString('base64url');
-  db.prepare('INSERT INTO staff_sessions(token, role, name, expires_at, branch) VALUES (?,?,?,?,?)').run(token, role, name, Date.now() + SESSION_HOURS[role] * 3600e3, branch);
+  db.prepare('INSERT INTO staff_sessions(token, role, name, expires_at, branch, staff_id) VALUES (?,?,?,?,?,?)').run(token, role, name, Date.now() + SESSION_HOURS[role] * 3600e3, branch, staffId);
   db.prepare('DELETE FROM staff_sessions WHERE expires_at < ?').run(Date.now());
   res.cookie('sid', token, { httpOnly: true, sameSite: 'strict', secure: req.secure, maxAge: SESSION_HOURS[role] * 3600e3, path: '/' });
 }
@@ -86,6 +87,7 @@ function session(req) {
   if (!t) return null;
   const s = db.prepare('SELECT * FROM staff_sessions WHERE token=?').get(t);
   if (!s || s.expires_at < Date.now()) return null;
+  if (s.staff_id && !staffAccounts.isActive(s.staff_id)) return null; // employee disabled or deleted
   return s;
 }
 const requireRole = (...roles) => (req, res, next) => {
@@ -217,7 +219,18 @@ app.post('/api/login', loginLimiter, json, (req, res) => {
     createSession(req, res, 'admin', 'المدير');
     return res.json({ role: 'admin' });
   }
+  if (role === 'cashier' && (req.body || {}).staffId) {
+    const emp = staffAccounts.login(req.body.staffId, pin);
+    if (!emp) return res.status(401).json({ error: 'الرمز غلط' });
+    const branches = settings.get('branches') || [];
+    let branch = emp.branch || String(req.body.branch || '');
+    if (branches.length === 1) branch = branches[0].id;
+    if (!branches.some(b => b.id === branch)) return res.status(400).json({ error: 'اختار الفرع' });
+    createSession(req, res, 'cashier', emp.name, branch, emp.id);
+    return res.json({ role: 'cashier', branch, name: emp.name });
+  }
   if (role === 'cashier') {
+    if (staffAccounts.count() > 0) return res.status(400).json({ error: 'اختار اسمك من القائمة' });
     if (!settings.get('cashierPinHash')) return res.status(503).json({ error: 'المدير لازم يحدد رمز الكاشير من لوحة التحكم أول' });
     const branches = settings.get('branches') || [];
     let branch = String((req.body || {}).branch || '');
@@ -234,6 +247,7 @@ app.post('/api/logout', (req, res) => {
   if (t) db.prepare('DELETE FROM staff_sessions WHERE token=?').run(t);
   res.clearCookie('sid', { path: '/' }).json({ ok: true });
 });
+app.get('/api/staff-list', (req, res) => res.json({ staff: staffAccounts.activeList() }));
 app.get('/api/me', (req, res) => {
   const s = session(req);
   res.json(s ? { role: s.role, name: s.name, branch: s.branch, branchName: settings.branchName(s.branch) } : { role: null });
@@ -307,7 +321,11 @@ admin.put('/settings', wrap(async (req, res) => {
   const walletResult = changed ? await wallet.refreshAll() : null;
   res.json({ settings: settings.publicView(next), walletRefreshed: changed, walletResult });
 }));
-admin.get('/stats', (req, res) => res.json(core.stats()));
+admin.get('/stats', (req, res) => res.json({ ...core.stats(), staff: staffAccounts.stats() }));
+admin.get('/staff', (req, res) => res.json({ staff: staffAccounts.list() }));
+admin.post('/staff', (req, res) => res.status(201).json({ staff: staffAccounts.create(req.body || {}) }));
+admin.patch('/staff/:id', (req, res) => res.json({ staff: staffAccounts.update(Number(req.params.id), req.body || {}) }));
+admin.delete('/staff/:id', (req, res) => { staffAccounts.remove(Number(req.params.id)); res.json({ ok: true }); });
 admin.get('/customers', (req, res) => {
   const limit = Math.min(200, Number(req.query.limit) || 50);
   const offset = Math.max(0, Number(req.query.offset) || 0);

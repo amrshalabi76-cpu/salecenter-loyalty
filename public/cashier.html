@@ -59,9 +59,10 @@
 <section id="loginView" class="login hidden">
   <form class="card" id="loginForm">
     <h2 style="margin-bottom:16px">دخول الكاشير</h2>
+    <div class="field hidden" id="lstaffField"><label for="lstaff">مين إنت؟</label><select class="input" id="lstaff"></select></div>
     <div class="field" id="lbranchField"><label for="lbranch">الفرع</label><select class="input" id="lbranch"></select></div>
-    <div class="field"><label for="lname">اسمك</label><input class="input" id="lname" maxlength="30" autocomplete="name" placeholder="مثلاً: أحمد"></div>
-    <div class="field"><label for="lpin">رمز الكاشير</label><input class="input ltr" id="lpin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="8" style="text-align:right"></div>
+    <div class="field" id="lnameField"><label for="lname">اسمك</label><input class="input" id="lname" maxlength="30" autocomplete="name" placeholder="مثلاً: أحمد"></div>
+    <div class="field"><label for="lpin" id="lpinLabel">رمز الكاشير</label><input class="input ltr" id="lpin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="8" style="text-align:right"></div>
     <p class="err" id="lerr" role="alert"></p>
     <button class="btn block">دخول</button>
     <p class="mut" style="font-size:13px;margin:14px 0 0">المدير؟ <a href="/admin">لوحة التحكم</a></p>
