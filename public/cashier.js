@@ -11,16 +11,23 @@
     const me = await api('/api/me');
     if (!me.role) return showLogin();
     try { cfg = await api('/api/cashier/config'); } catch { return showLogin(); }
-    $('#who').textContent = `${cfg.staff}${cfg.role === 'admin' ? ' (مدير)' : ''}`;
+    $('#who').textContent = `${cfg.branchName ? cfg.branchName + ' · ' : ''}${cfg.staff}${cfg.role === 'admin' ? ' (مدير)' : ''}`;
     $('#logout').classList.remove('hidden');
     $('#loginView').classList.add('hidden');
     $('#app').classList.remove('hidden');
     loadLog();
     setInterval(loadLog, 30000);
   }
-  function showLogin() {
+  async function showLogin() {
     $('#app').classList.add('hidden');
     $('#loginView').classList.remove('hidden');
+    try {
+      const { branches } = await api('/api/branches');
+      $('#lbranch').innerHTML = (branches.length > 1 ? '<option value="">اختار الفرع…</option>' : '') + branches.map(b => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('');
+      $('#lbranchField').classList.toggle('hidden', branches.length < 2);
+      const last = localStorage.getItem('sc_branch');
+      if (last && branches.some(b => b.id === last)) $('#lbranch').value = last;
+    } catch { /* ignore */ }
     $('#lname').value = localStorage.getItem('sc_staff') || '';
     ($('#lname').value ? $('#lpin') : $('#lname')).focus();
   }
@@ -28,8 +35,9 @@
     e.preventDefault();
     $('#lerr').textContent = '';
     try {
-      await api('/api/login', { method: 'POST', body: { role: 'cashier', name: $('#lname').value, pin: $('#lpin').value } });
+      await api('/api/login', { method: 'POST', body: { role: 'cashier', name: $('#lname').value, pin: $('#lpin').value, branch: $('#lbranch').value } });
       localStorage.setItem('sc_staff', $('#lname').value);
+      localStorage.setItem('sc_branch', $('#lbranch').value);
       $('#lpin').value = '';
       boot();
     } catch (err) { $('#lerr').textContent = err.message; }
@@ -118,7 +126,7 @@
     rb.textContent = `سلّم الهدية: ${cfg.rewardTitle}`;
     $('#amountRow').classList.toggle('hidden', false);
     $('#amount').placeholder = cfg.minPurchase > 0 ? `الحد الأدنى ${cfg.minPurchase}` : 'اختياري';
-    $('#cNotes').textContent = [c.nfc ? `بطاقة NFC مربوطة` : '', c.wallet_apple ? 'Apple Wallet ✓' : '', c.wallet_google ? 'Google Wallet ✓' : '', c.notes].filter(Boolean).join(' · ');
+    $('#cNotes').textContent = [c.home_branch_name ? `سجّل بـ${c.home_branch_name}` : '', c.nfc ? `بطاقة NFC مربوطة` : '', c.wallet_apple ? 'Apple Wallet ✓' : '', c.wallet_google ? 'Google Wallet ✓' : '', c.notes].filter(Boolean).join(' · ');
     $('#nfcBtn').textContent = c.nfc ? 'تغيير بطاقة NFC' : 'ربط بطاقة NFC';
     $('#custCard').classList.remove('flash'); void $('#custCard').offsetWidth; $('#custCard').classList.add('flash');
   }

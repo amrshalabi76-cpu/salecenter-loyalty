@@ -86,9 +86,9 @@ function search(q, limit = 50, offset = 0) {
 function snapshot(c) {
   return JSON.stringify({ stamps: c.stamps, rewards_available: c.rewards_available, total_stamps: c.total_stamps, rewards_redeemed: c.rewards_redeemed, last_visit: c.last_visit });
 }
-function logEvent(c, type, { delta = 0, amount = null, staff = '', note = '', snap = null } = {}) {
-  return db.prepare('INSERT INTO events(customer_id, type, delta, amount, staff, note, snapshot) VALUES (?,?,?,?,?,?,?)')
-    .run(c ? c.id : null, type, delta, amount, String(staff).slice(0, 40), String(note).slice(0, 300), snap).lastInsertRowid;
+function logEvent(c, type, { delta = 0, amount = null, staff = '', note = '', snap = null, branch = '' } = {}) {
+  return db.prepare('INSERT INTO events(customer_id, type, delta, amount, staff, note, snapshot, branch) VALUES (?,?,?,?,?,?,?,?)')
+    .run(c ? c.id : null, type, delta, amount, String(staff).slice(0, 40), String(note).slice(0, 300), snap, String(branch || '').slice(0, 20)).lastInsertRowid;
 }
 function saveCounters(id, v) {
   db.prepare(`UPDATE customers SET stamps=?, rewards_available=?, total_stamps=?, rewards_redeemed=?, last_visit=?,
@@ -102,7 +102,7 @@ function settle(v, required) {
 }
 const nowIso = () => new Date().toISOString();
 
-function join({ name, phone }) {
+function join({ name, phone, branch = '', staff = '' }) {
   const n = cleanName(name);
   const p = normPhone(phone);
   if (n.length < 2) throw new AppError('اكتب اسمك لو سمحت');
@@ -112,10 +112,11 @@ function join({ name, phone }) {
   const s = settings.getAll();
   const bonus = s.signupBonus || 0;
   const v = settle({ stamps: bonus, rewards_available: 0, total_stamps: bonus, rewards_redeemed: 0 }, s.stampsRequired);
-  const info = db.prepare(`INSERT INTO customers(serial, code, token, name, phone, stamps, rewards_available, total_stamps)
-    VALUES (?,?,?,?,?,?,?,?)`).run(newSerial(), newCode(), newToken(), n, p, v.stamps, v.rewards_available, v.total_stamps);
+  const br = (s.branches || []).some(b => b.id === branch) ? branch : '';
+  const info = db.prepare(`INSERT INTO customers(serial, code, token, name, phone, stamps, rewards_available, total_stamps, home_branch)
+    VALUES (?,?,?,?,?,?,?,?,?)`).run(newSerial(), newCode(), newToken(), n, p, v.stamps, v.rewards_available, v.total_stamps, br);
   const c = byId(info.lastInsertRowid);
-  logEvent(c, 'join', { delta: bonus, note: bonus ? `هدية تسجيل ${bonus}` : '' });
+  logEvent(c, 'join', { delta: bonus, note: bonus ? `هدية تسجيل ${bonus}` : '', branch: br, staff });
   bus.emit('changed', c, { type: 'join' });
   return { customer: c, existing: false };
 }
@@ -130,7 +131,7 @@ function stampsToday(customerId) {
     .reduce((a, e) => a + e.delta, 0);
 }
 
-function addStamp(customerId, { staff = '', amount = null, count, force = false } = {}) {
+function addStamp(customerId, { staff = '', amount = null, count, force = false, branch = '' } = {}) {
   const s = settings.getAll();
   return db.transaction(() => {
     const c = byId(customerId);
@@ -151,7 +152,7 @@ function addStamp(customerId, { staff = '', amount = null, count, force = false 
     const before = c.rewards_available;
     const v = settle({ stamps: c.stamps + n, rewards_available: c.rewards_available, total_stamps: c.total_stamps + n, rewards_redeemed: c.rewards_redeemed, last_visit: nowIso() }, s.stampsRequired);
     saveCounters(c.id, v);
-    const eventId = logEvent(c, 'stamp', { delta: n, amount, staff, snap });
+    const eventId = logEvent(c, 'stamp', { delta: n, amount, staff, snap, branch });
     const out = byId(c.id);
     const completed = out.rewards_available > before;
     bus.emit('changed', out, { type: 'stamp', completed });
@@ -159,14 +160,14 @@ function addStamp(customerId, { staff = '', amount = null, count, force = false 
   })();
 }
 
-function redeem(customerId, { staff = '', note = '' } = {}) {
+function redeem(customerId, { staff = '', note = '', branch = '' } = {}) {
   return db.transaction(() => {
     const c = byId(customerId);
     if (!c) throw new AppError('الزبون مش موجود', 404);
     if (c.rewards_available < 1) throw new AppError('ما في هدية جاهزة لهاد الزبون', 409, 'NO_REWARD');
     const snap = snapshot(c);
     saveCounters(c.id, { ...c, rewards_available: c.rewards_available - 1, rewards_redeemed: c.rewards_redeemed + 1, last_visit: nowIso() });
-    const eventId = logEvent(c, 'redeem', { delta: -1, staff, note: note || settings.get('rewardTitle'), snap });
+    const eventId = logEvent(c, 'redeem', { delta: -1, staff, note: note || settings.get('rewardTitle'), snap, branch });
     const out = byId(c.id);
     bus.emit('changed', out, { type: 'redeem' });
     return { customer: out, eventId };
@@ -174,7 +175,7 @@ function redeem(customerId, { staff = '', note = '' } = {}) {
 }
 
 // Undo a stamp/redeem: only the customer's latest active event, within the undo window (admins: any time).
-function undo(eventId, { staff = '', admin = false } = {}) {
+function undo(eventId, { staff = '', admin = false, branch = '' } = {}) {
   return db.transaction(() => {
     const ev = db.prepare('SELECT * FROM events WHERE id=?').get(eventId);
     if (!ev || !['stamp', 'redeem', 'adjust'].includes(ev.type) || !ev.snapshot) throw new AppError('ما بنقدر نتراجع عن هاي العملية', 400);
@@ -187,7 +188,7 @@ function undo(eventId, { staff = '', admin = false } = {}) {
     saveCounters(ev.customer_id, snap);
     db.prepare('UPDATE events SET undone=1 WHERE id=?').run(ev.id);
     const c = byId(ev.customer_id);
-    logEvent(c, ev.type === 'stamp' ? 'unstamp' : ev.type === 'redeem' ? 'unredeem' : 'unadjust', { delta: -ev.delta, staff, note: `تراجع عن #${ev.id}` });
+    logEvent(c, ev.type === 'stamp' ? 'unstamp' : ev.type === 'redeem' ? 'unredeem' : 'unadjust', { delta: -ev.delta, staff, note: `تراجع عن #${ev.id}`, branch: branch || ev.branch });
     bus.emit('changed', c, { type: 'undo' });
     return { customer: c };
   })();
@@ -265,8 +266,9 @@ function history(customerId, limit = 30) {
   return db.prepare('SELECT * FROM events WHERE customer_id=? ORDER BY id DESC LIMIT ?').all(customerId, limit);
 }
 
-function recentEvents({ limit = 100, type, since } = {}) {
+function recentEvents({ limit = 100, type, since, branch } = {}) {
   const where = []; const args = [];
+  if (branch) { where.push('e.branch = ?'); args.push(branch); }
   if (type) { where.push('e.type = ?'); args.push(type); }
   if (since) { where.push('e.created_at >= ?'); args.push(since); }
   return db.prepare(`SELECT e.*, c.name AS customer_name, c.phone AS customer_phone FROM events e
@@ -275,6 +277,7 @@ function recentEvents({ limit = 100, type, since } = {}) {
 }
 
 function stats() {
+  const perBranch = branchStats();
   const one = sql => db.prepare(sql).get();
   const since = d => new Date(Date.now() - d * 864e5).toISOString();
   const today = new Date(); today.setUTCHours(0, 0, 0, 0);
@@ -288,7 +291,7 @@ function stats() {
     joined7: db.prepare('SELECT COUNT(*) n FROM customers WHERE created_at >= ?').get(since(7)).n,
     active30: db.prepare('SELECT COUNT(*) n FROM customers WHERE last_visit >= ?').get(since(30)).n,
     stamps7: db.prepare(`SELECT COALESCE(SUM(delta),0) n FROM events WHERE type='stamp' AND undone=0 AND created_at >= ?`).get(since(7)).n,
-    stampsToday: db.prepare(`SELECT COALESCE(SUM(delta),0) n FROM events WHERE type='stamp' AND undone=0 AND created_at >= ?`).get(today.toISOString()).n,
+    stampsToday: perBranch.reduce((a, b) => a + b.stampsToday, 0),
     rewardsWaiting: one('SELECT COALESCE(SUM(rewards_available),0) n FROM customers').n,
     rewardsRedeemed: one('SELECT COALESCE(SUM(rewards_redeemed),0) n FROM customers').n,
     redeemed30: db.prepare(`SELECT COUNT(*) n FROM events WHERE type='redeem' AND undone=0 AND created_at >= ?`).get(since(30)).n,
@@ -296,7 +299,32 @@ function stats() {
     wallet: one('SELECT SUM(wallet_apple) apple, SUM(wallet_google) google FROM customers'),
     nearReward: db.prepare('SELECT id, name, phone, stamps FROM customers WHERE stamps >= ? ORDER BY stamps DESC, last_visit DESC LIMIT 10').all(Math.max(1, settings.get('stampsRequired') - 1)),
     daily,
+    branches: perBranch,
   };
+}
+
+// Per-branch activity: today and the last 30 days.
+function branchStats() {
+  const s = settings.getAll();
+  const since30 = new Date(Date.now() - 30 * 864e5).toISOString();
+  const since1 = new Date(Date.now() - 26 * 3600e3).toISOString();
+  const today = localDay(new Date());
+  const rows = db.prepare(`SELECT branch, type, delta, amount, created_at FROM events
+    WHERE created_at >= ? AND undone = 0 AND type IN ('stamp','redeem','join')`).all(since30);
+  const out = new Map();
+  const ids = [...(s.branches || []).map(b => b.id)];
+  for (const id of ids) out.set(id, { id, name: settings.branchName(id, s), stampsToday: 0, stamps30: 0, redeems30: 0, joins30: 0, sales30: 0 });
+  for (const r of rows) {
+    const id = r.branch || '';
+    if (!out.has(id)) out.set(id, { id, name: id ? settings.branchName(id, s) : 'بدون فرع', stampsToday: 0, stamps30: 0, redeems30: 0, joins30: 0, sales30: 0 });
+    const o = out.get(id);
+    if (r.type === 'stamp') {
+      o.stamps30 += r.delta; o.sales30 += r.amount || 0;
+      if (r.created_at >= since1 && localDay(new Date(r.created_at)) === today) o.stampsToday += r.delta;
+    } else if (r.type === 'redeem') o.redeems30 += 1;
+    else if (r.type === 'join') o.joins30 += 1;
+  }
+  return [...out.values()].filter(b => b.id || b.stamps30 || b.joins30 || b.redeems30);
 }
 
 module.exports = {

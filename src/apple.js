@@ -64,10 +64,12 @@ function passJson(c, s = settings.getAll()) {
     json.webServiceURL = `${config.publicUrl}/wallet/apple`;
     json.authenticationToken = c.token;
   }
-  const locs = (s.branches || []).slice(0, 10);
+  const locs = settings.geoBranches(s).slice(0, 10);
   if (locs.length) {
-    const text = ready ? settings.fill(s.rewardReadyMessage, s, c) : settings.fill(s.nearbyMessage, s, c);
-    json.locations = locs.map(b => ({ latitude: b.lat, longitude: b.lng, relevantText: text }));
+    json.locations = locs.map(b => ({
+      latitude: b.lat, longitude: b.lng,
+      relevantText: settings.fill(ready ? s.rewardReadyMessage : s.nearbyMessage, s, c, { branch: b.name }),
+    }));
     json.maxDistance = Math.max(...locs.map(b => b.radius || 150));
   }
   return json;

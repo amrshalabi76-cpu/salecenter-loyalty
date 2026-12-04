@@ -22,7 +22,8 @@
     const btn = $('#submit');
     btn.disabled = true;
     try {
-      const r = await api('/api/join', { method: 'POST', body: { name: $('#name').value, phone: $('#phone').value } });
+      const branch = new URLSearchParams(location.search).get('b') || '';
+      const r = await api('/api/join', { method: 'POST', body: { name: $('#name').value, phone: $('#phone').value, branch } });
       localStorage.setItem('sc_card', r.token);
       location.href = r.cardUrl + '?new=1';
     } catch (err) {

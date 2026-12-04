@@ -75,4 +75,11 @@ CREATE TABLE IF NOT EXISTS staff_sessions (
 );
 `);
 
+// ---- migrations (add columns to databases created by older versions) ----
+const hasCol = (t, c) => db.prepare(`PRAGMA table_info(${t})`).all().some(r => r.name === c);
+if (!hasCol('events', 'branch')) db.exec("ALTER TABLE events ADD COLUMN branch TEXT NOT NULL DEFAULT ''");
+if (!hasCol('customers', 'home_branch')) db.exec("ALTER TABLE customers ADD COLUMN home_branch TEXT NOT NULL DEFAULT ''");
+if (!hasCol('staff_sessions', 'branch')) db.exec("ALTER TABLE staff_sessions ADD COLUMN branch TEXT NOT NULL DEFAULT ''");
+db.exec('CREATE INDEX IF NOT EXISTS events_branch ON events(branch, created_at)');
+
 module.exports = db;

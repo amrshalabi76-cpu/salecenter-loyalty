@@ -107,19 +107,35 @@
   // ---------- branches ----------
   function renderBranches(list) {
     $('#branchRows').innerHTML = '';
-    if (!list.length) list = [{ name: 'الفرع الرئيسي', lat: '', lng: '', radius: 150 }];
+    if (!list.length) list = [{ name: 'الفرع الأول', lat: '', lng: '', radius: 150 }];
     list.forEach(addBranchRow);
+    $('#logBranch').innerHTML = '<option value="">كل الفروع</option>' + list.filter(b => b.id).map(b => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('');
   }
   function addBranchRow(b = { name: '', lat: '', lng: '', radius: 150 }) {
     const row = document.createElement('div');
     row.className = 'branch';
+    row.dataset.id = b.id || '';
     row.innerHTML = `
       <div class="field"><label>اسم الفرع</label><input class="input b-name" maxlength="60" value="${esc(b.name)}"></div>
-      <div class="field"><label>خط العرض (lat)</label><input class="input ltr num b-lat" value="${esc(b.lat)}" placeholder="31.9038"></div>
-      <div class="field"><label>خط الطول (lng)</label><input class="input ltr num b-lng" value="${esc(b.lng)}" placeholder="35.2034"></div>
+      <div class="field"><label>خط العرض (lat)</label><input class="input ltr num b-lat" value="${esc(b.lat ?? '')}" placeholder="31.9038"></div>
+      <div class="field"><label>خط الطول (lng)</label><input class="input ltr num b-lng" value="${esc(b.lng ?? '')}" placeholder="35.2034"></div>
       <div class="field"><label>المسافة م</label><input class="input ltr num b-rad" type="number" min="20" max="1000" value="${esc(b.radius || 150)}"></div>
+      <button class="btn sm ghost b-here" type="button" title="استخدم موقعي الحالي">📍 موقعي</button>
+      ${b.id ? `<a class="btn sm ghost" href="/poster?b=${encodeURIComponent(b.id)}" target="_blank" rel="noopener">البوستر</a>` : '<span></span>'}
       <button class="btn sm ghost b-del" type="button" aria-label="احذف الفرع">✕</button>`;
-    $('.b-del', row).addEventListener('click', () => row.remove());
+    $('.b-del', row).addEventListener('click', () => {
+      if ($$('.branch').length < 2) return toast('لازم يضل فرع واحد على الأقل', 'bad');
+      if (row.dataset.id && !confirm('حذف الفرع؟ العمليات القديمة بتضل بالسجل.')) return;
+      row.remove();
+    });
+    $('.b-here', row).addEventListener('click', () => {
+      if (!navigator.geolocation) return toast('المتصفح ما بيدعم الموقع', 'bad');
+      navigator.geolocation.getCurrentPosition(p => {
+        $('.b-lat', row).value = p.coords.latitude.toFixed(6);
+        $('.b-lng', row).value = p.coords.longitude.toFixed(6);
+        toast('تم أخذ موقعك الحالي، اضغط حفظ');
+      }, () => toast('ما قدرنا نجيب الموقع', 'bad'), { enableHighAccuracy: true, timeout: 15000 });
+    });
     // allow pasting "31.9, 35.2" into the lat field
     $('.b-lat', row).addEventListener('paste', e => {
       const t = (e.clipboardData || window.clipboardData).getData('text');
@@ -130,20 +146,9 @@
     return row;
   }
   $('#addBranch').addEventListener('click', () => addBranchRow());
-  $('#hereBranch').addEventListener('click', () => {
-    if (!navigator.geolocation) return toast('المتصفح ما بيدعم الموقع', 'bad');
-    navigator.geolocation.getCurrentPosition(p => {
-      const rows = $$('.branch');
-      let row = rows.find(r => !$('.b-lat', r).value) || addBranchRow();
-      $('.b-lat', row).value = p.coords.latitude.toFixed(6);
-      $('.b-lng', row).value = p.coords.longitude.toFixed(6);
-      toast('تم أخذ موقعك الحالي');
-    }, () => toast('ما قدرنا نجيب الموقع', 'bad'), { enableHighAccuracy: true, timeout: 15000 });
-  });
   $('#branchForm').addEventListener('submit', e => {
     e.preventDefault();
-    const branches = $$('.branch').map(r => ({ name: $('.b-name', r).value, lat: $('.b-lat', r).value, lng: $('.b-lng', r).value, radius: $('.b-rad', r).value }))
-      .filter(b => b.lat !== '' && b.lng !== '');
+    const branches = $$('.branch').map(r => ({ id: r.dataset.id, name: $('.b-name', r).value, lat: $('.b-lat', r).value, lng: $('.b-lng', r).value, radius: $('.b-rad', r).value }));
     save('branchForm', { branches }, $('#branchSaved'));
   });
 
@@ -165,6 +170,7 @@
       const msg = `أهلاً ${c.name} 👋 باقيلك ختم واحد وبتاخد ${S.rewardTitle} من سيل سنتر 🎁 مستنينك!`;
       return `<li><span><b>${esc(c.name)}</b> <span class="mut num">${c.stamps}/${S.stampsRequired}</span></span><a class="btn sm ghost" target="_blank" rel="noopener" href="https://wa.me/${esc(c.phone.replace(/^0/, '970'))}?text=${encodeURIComponent(msg)}">واتساب</a></li>`;
     }).join('') : '<li class="mut">ما في حدا حالياً</li>';
+    $('#branchStats').innerHTML = st.branches.map(b => `<tr><td><b>${esc(b.name)}</b></td><td class="num">${b.stampsToday}</td><td class="num">${b.stamps30}</td><td class="num">${Math.round(b.sales30)}</td><td class="num">${b.joins30}</td><td class="num">${b.redeems30}</td></tr>`).join('');
     renderStatus($('#walletStatus'), status);
   }
 
@@ -212,7 +218,7 @@
       ${line(st.apple.enabled, 'Apple Wallet', st.apple.enabled ? `${st.appleDevices} جهاز مسجّل` : 'ناقص شهادات Apple (شوف الدليل)')}
       ${line(st.apple.https, 'تحديث تلقائي لبطاقات Apple', st.apple.https ? 'شغّال' : 'بدها رابط https')}
       ${line(st.google.enabled, 'Google Wallet', st.google.enabled ? st.google.classId : 'ناقص حساب Google Wallet (شوف الدليل)')}
-      ${line((S.branches || []).length > 0, 'إشعار قرب المحل', (S.branches || []).length ? `${S.branches.length} فرع` : 'حط موقع المحل من "الفروع"')}
+      ${(() => { const all = S.branches || []; const geo = all.filter(b => b.lat != null && b.lng != null); return line(geo.length === all.length && geo.length > 0, 'إشعار قرب المحل', geo.length === all.length ? `${geo.length} فروع عليها موقع` : `${geo.length} من ${all.length} فروع عليها موقع. كمّل من "الفروع والموقع"`); })()}
       ${line(S.cashierPinSet, 'رمز الكاشير', S.cashierPinSet ? 'محدد' : 'لسا ما انحط')}
     </ul><p class="mut" style="font-size:12.5px;margin:10px 0 0">رابط التسجيل: <span class="ltr">${esc(st.publicUrl)}/join</span></p>`;
   }
@@ -228,10 +234,10 @@
       <tr class="click" data-id="${c.id}">
         <td><b>${esc(c.name)}</b></td><td class="ltr num" style="text-align:right">${esc(c.phone)}</td>
         <td class="num">${c.stamps}/${S.stampsRequired}</td><td class="num">${c.rewards_available ? `<span class="pill">${c.rewards_available}</span>` : '0'}</td>
-        <td class="num">${c.rewards_redeemed}</td>
+        <td class="num">${c.rewards_redeemed}</td><td class="mut">${esc(c.home_branch_name || '—')}</td>
         <td>${c.wallet_apple ? '<span class="wal">Apple</span>' : ''}${c.wallet_google ? '<span class="wal">Google</span>' : ''}</td>
         <td class="mut">${fmtDate(c.last_visit)}</td><td><button class="btn sm ghost">فتح</button></td>
-      </tr>`).join('') || (reset ? '<tr><td colspan="8" class="mut">ما في نتائج</td></tr>' : ''));
+      </tr>`).join('') || (reset ? '<tr><td colspan="9" class="mut">ما في نتائج</td></tr>' : ''));
     custOffset += r.customers.length;
     $('#custMore').classList.toggle('hidden', r.customers.length < 50);
   }
@@ -280,11 +286,12 @@
 
   // ---------- log ----------
   async function loadLog() {
-    const r = await api(`/api/admin/events?type=${encodeURIComponent($('#logType').value)}`);
-    $('#logRows').innerHTML = r.events.map(e => `<tr><td class="mut">${fmtDate(e.created_at)}</td><td>${esc(EVENT_LABEL[e.type] || e.type)}${e.undone ? ' <span class="mut">(ملغي)</span>' : ''}</td>
-      <td>${e.customer_id ? `<a href="#customers" data-cid="${e.customer_id}">${esc(e.customer_name || '')}</a>` : '—'}</td><td class="num">${e.amount != null ? e.amount + ' ₪' : ''}</td><td>${esc(e.staff)}</td><td class="mut">${esc(e.note)}</td></tr>`).join('') || '<tr><td colspan="6" class="mut">لسا فاضي</td></tr>';
+    const r = await api(`/api/admin/events?type=${encodeURIComponent($('#logType').value)}&branch=${encodeURIComponent($('#logBranch').value)}`);
+    $('#logRows').innerHTML = r.events.map(e => `<tr><td class="mut">${fmtDate(e.created_at)}</td><td>${esc(EVENT_LABEL[e.type] || e.type)}${e.undone ? ' <span class="mut">(ملغي)</span>' : ''}</td><td class="mut">${esc(e.branch_name || '')}</td>
+      <td>${e.customer_id ? `<a href="#customers" data-cid="${e.customer_id}">${esc(e.customer_name || '')}</a>` : '—'}</td><td class="num">${e.amount != null ? e.amount + ' ₪' : ''}</td><td>${esc(e.staff)}</td><td class="mut">${esc(e.note)}</td></tr>`).join('') || '<tr><td colspan="7" class="mut">لسا فاضي</td></tr>';
   }
   $('#logType').addEventListener('change', loadLog);
+  $('#logBranch').addEventListener('change', loadLog);
   $('#logRows').addEventListener('click', e => { const a = e.target.closest('a[data-cid]'); if (a) { e.preventDefault(); openCustomer(Number(a.dataset.cid)); } });
 
   boot();

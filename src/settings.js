@@ -31,8 +31,10 @@ const DEFAULTS = {
   instagram: '',
   address: '',
 
+  // Each branch: id (stable, used in records), name, optional lat/lng for the "nearby" lock-screen notification.
   branches: [
-    // { name: 'الفرع الرئيسي', lat: 31.9038, lng: 35.2034, radius: 150 }
+    { id: 'b1', name: 'الفرع الأول', lat: null, lng: null, radius: 150 },
+    { id: 'b2', name: 'الفرع الثاني', lat: null, lng: null, radius: 150 },
   ],
 
   cashierPinHash: '',           // set from admin; empty = cashier login disabled until set
@@ -45,6 +47,8 @@ function getAll() {
   for (const row of db.prepare('SELECT key, value FROM settings').all()) {
     try { out[row.key] = JSON.parse(row.value); } catch { /* ignore */ }
   }
+  // Older versions stored branches without ids / names.
+  if (Array.isArray(out.branches)) out.branches = out.branches.map((b, i) => ({ id: b.id || `b${i + 1}`, name: b.name || `فرع ${i + 1}`, lat: b.lat ?? null, lng: b.lng ?? null, radius: b.radius || 150, address: b.address || '' }));
   return out;
 }
 
@@ -83,13 +87,19 @@ function update(patch) {
         next[k] = str(v, 200); break;
       case 'branches':
         if (!Array.isArray(v)) break;
-        next[k] = v.slice(0, 10).map(b => ({
-          name: str(b.name, 60),
-          lat: num(b.lat, -90, 90, NaN, 7),
-          lng: num(b.lng, -180, 180, NaN, 7),
-          radius: Math.round(num(b.radius, 20, 1000, 150)),
-        })).filter(b => Number.isFinite(b.lat) && Number.isFinite(b.lng) && !(b.lat === 0 && b.lng === 0));
+      {
+        const used = new Set();
+        next[k] = v.slice(0, 10).map((b, i) => {
+          let id = String(b.id || '').replace(/[^a-z0-9_-]/gi, '').slice(0, 20);
+          if (!id || used.has(id)) { let n = i + 1; while (used.has(`b${n}`)) n++; id = `b${n}`; }
+          used.add(id);
+          let lat = num(b.lat, -90, 90, null, 7), lng = num(b.lng, -180, 180, null, 7);
+          if (lat === null || lng === null || (lat === 0 && lng === 0)) { lat = null; lng = null; }
+          return { id, name: str(b.name, 60) || `فرع ${i + 1}`, lat, lng, radius: Math.round(num(b.radius, 20, 1000, 150)), address: str(b.address, 120) };
+        });
+        if (!next[k].length) throw Object.assign(new Error('لازم يكون في فرع واحد على الأقل'), { status: 400 });
         break;
+      }
       case 'cashierPin': {
         const pin = String(v || '').replace(/\D/g, '');
         if (pin.length < 4 || pin.length > 8) throw Object.assign(new Error('رمز الكاشير لازم يكون 4-8 أرقام'), { status: 400 });
@@ -122,7 +132,7 @@ function checkPin(pin) {
 }
 
 // Fill {placeholders} for a customer.
-function fill(template, s, c) {
+function fill(template, s, c, extra = {}) {
   const required = s.stampsRequired;
   const stamps = c ? c.stamps : 0;
   const vars = {
@@ -133,6 +143,7 @@ function fill(template, s, c) {
     name: c ? c.name : '',
     minPurchase: s.minPurchase,
     rewards: c ? c.rewards_available : 0,
+    branch: extra.branch || s.storeName,
     rule: s.minPurchase > 0 ? `ختم واحد لكل فاتورة بقيمة ${s.minPurchase} ₪ أو أكثر.` : 'ختم واحد لكل فاتورة.',
   };
   return String(template || '').replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
@@ -145,4 +156,7 @@ function publicView(s = getAll()) {
   return o;
 }
 
-module.exports = { DEFAULTS, getAll, get, update, checkPin, fill, publicView };
+const geoBranches = (s = getAll()) => (s.branches || []).filter(b => Number.isFinite(b.lat) && Number.isFinite(b.lng));
+const branchName = (id, s = getAll()) => { const b = (s.branches || []).find(x => x.id === id); return b ? b.name : (id ? id : ''); };
+
+module.exports = { geoBranches, branchName, DEFAULTS, getAll, get, update, checkPin, fill, publicView };

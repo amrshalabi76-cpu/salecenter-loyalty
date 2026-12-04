@@ -55,7 +55,7 @@ function classBody(s = settings.getAll()) {
       { id: 'terms', header: 'الشروط', body: settings.fill(s.terms, s, null) || ' ' },
     ],
   };
-  const branches = (s.branches || []).slice(0, 10);
+  const branches = settings.geoBranches(s).slice(0, 10);
   if (branches.length) body.merchantLocations = branches.map(b => ({ latitude: b.lat, longitude: b.lng }));
   const links = [];
   if (s.website) links.push({ uri: s.website, description: 'الموقع', id: 'web' });

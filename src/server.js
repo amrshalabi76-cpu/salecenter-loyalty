@@ -61,15 +61,16 @@ function staffCustomer(c) {
     rewards_available: c.rewards_available, total_stamps: c.total_stamps, rewards_redeemed: c.rewards_redeemed,
     notes: c.notes, wallet_apple: !!c.wallet_apple, wallet_google: !!c.wallet_google,
     created_at: c.created_at, last_visit: c.last_visit, token: c.token,
+    home_branch: c.home_branch, home_branch_name: settings.branchName(c.home_branch),
     card_url: `${config.publicUrl}/c/${c.token}`,
   };
 }
 
 // ---------- staff sessions ----------
 const SESSION_HOURS = { admin: 12, cashier: 16 };
-function createSession(req, res, role, name) {
+function createSession(req, res, role, name, branch = '') {
   const token = crypto.randomBytes(32).toString('base64url');
-  db.prepare('INSERT INTO staff_sessions(token, role, name, expires_at) VALUES (?,?,?,?)').run(token, role, name, Date.now() + SESSION_HOURS[role] * 3600e3);
+  db.prepare('INSERT INTO staff_sessions(token, role, name, expires_at, branch) VALUES (?,?,?,?,?)').run(token, role, name, Date.now() + SESSION_HOURS[role] * 3600e3, branch);
   db.prepare('DELETE FROM staff_sessions WHERE expires_at < ?').run(Date.now());
   res.cookie('sid', token, { httpOnly: true, sameSite: 'strict', secure: req.secure, maxAge: SESSION_HOURS[role] * 3600e3, path: '/' });
 }
@@ -143,9 +144,13 @@ app.get('/api/program', (req, res) => {
   });
 });
 
+app.get('/api/branches', (req, res) => {
+  res.json({ branches: (settings.get('branches') || []).map(b => ({ id: b.id, name: b.name })) });
+});
+
 app.post('/api/join', limiter(20), json, (req, res) => {
-  const { name, phone } = req.body || {};
-  const { customer, existing } = core.join({ name, phone });
+  const { name, phone, branch } = req.body || {};
+  const { customer, existing } = core.join({ name, phone, branch: String(branch || '') });
   if (existing) return res.status(409).json({ error: 'هاد الرقم مسجّل عنا من قبل. اطلب من الكاشير يبعتلك رابط بطاقتك على واتساب.', code: 'EXISTS' });
   res.status(201).json({ token: customer.token, cardUrl: `/c/${customer.token}` });
 });
@@ -195,9 +200,13 @@ app.post('/api/login', loginLimiter, json, (req, res) => {
   }
   if (role === 'cashier') {
     if (!settings.get('cashierPinHash')) return res.status(503).json({ error: 'المدير لازم يحدد رمز الكاشير من لوحة التحكم أول' });
+    const branches = settings.get('branches') || [];
+    let branch = String((req.body || {}).branch || '');
+    if (branches.length === 1) branch = branches[0].id;
+    if (!branches.some(b => b.id === branch)) return res.status(400).json({ error: 'اختار الفرع' });
     if (!settings.checkPin(pin)) return res.status(401).json({ error: 'الرمز غلط' });
-    createSession(req, res, 'cashier', core.cleanName(name) || 'كاشير');
-    return res.json({ role: 'cashier' });
+    createSession(req, res, 'cashier', core.cleanName(name) || 'كاشير', branch);
+    return res.json({ role: 'cashier', branch });
   }
   res.status(400).json({ error: 'طلب غير صحيح' });
 });
@@ -208,7 +217,7 @@ app.post('/api/logout', (req, res) => {
 });
 app.get('/api/me', (req, res) => {
   const s = session(req);
-  res.json(s ? { role: s.role, name: s.name } : { role: null });
+  res.json(s ? { role: s.role, name: s.name, branch: s.branch, branchName: settings.branchName(s.branch) } : { role: null });
 });
 
 // ---------- cashier ----------
@@ -217,7 +226,7 @@ staff.use(requireRole('cashier', 'admin'), json);
 
 staff.get('/config', (req, res) => {
   const s = settings.getAll();
-  res.json({ stampsRequired: s.stampsRequired, rewardTitle: s.rewardTitle, minPurchase: s.minPurchase, undoMinutes: s.undoMinutes, staff: req.staff.name, role: req.staff.role });
+  res.json({ stampsRequired: s.stampsRequired, rewardTitle: s.rewardTitle, minPurchase: s.minPurchase, undoMinutes: s.undoMinutes, staff: req.staff.name, role: req.staff.role, branch: req.staff.branch, branchName: settings.branchName(req.staff.branch, s) || (req.staff.role === 'admin' ? 'الإدارة' : '') });
 });
 staff.get('/lookup', (req, res) => {
   const q = String(req.query.q || '');
@@ -228,15 +237,15 @@ staff.get('/lookup', (req, res) => {
 });
 staff.post('/stamp', (req, res) => {
   const { customerId, amount, count, force } = req.body || {};
-  const r = core.addStamp(Number(customerId), { staff: req.staff.name, amount, count, force: !!force && req.staff.role === 'admin' });
+  const r = core.addStamp(Number(customerId), { staff: req.staff.name, branch: req.staff.branch, amount, count, force: !!force && req.staff.role === 'admin' });
   res.json({ customer: staffCustomer(r.customer), eventId: r.eventId, completed: r.completed });
 });
 staff.post('/redeem', (req, res) => {
-  const r = core.redeem(Number((req.body || {}).customerId), { staff: req.staff.name });
+  const r = core.redeem(Number((req.body || {}).customerId), { staff: req.staff.name, branch: req.staff.branch });
   res.json({ customer: staffCustomer(r.customer), eventId: r.eventId });
 });
 staff.post('/undo', (req, res) => {
-  const r = core.undo(Number((req.body || {}).eventId), { staff: req.staff.name, admin: req.staff.role === 'admin' });
+  const r = core.undo(Number((req.body || {}).eventId), { staff: req.staff.name, branch: req.staff.branch, admin: req.staff.role === 'admin' });
   res.json({ customer: staffCustomer(r.customer) });
 });
 staff.post('/link-nfc', (req, res) => {
@@ -245,12 +254,13 @@ staff.post('/link-nfc', (req, res) => {
   res.json({ customer: staffCustomer(c) });
 });
 staff.post('/register', (req, res) => {
-  const { customer, existing } = core.join(req.body || {});
+  const { name, phone } = req.body || {};
+  const { customer, existing } = core.join({ name, phone, branch: req.staff.branch, staff: req.staff.name });
   res.status(existing ? 200 : 201).json({ customer: staffCustomer(customer), existing });
 });
 staff.get('/recent', (req, res) => {
   const since = new Date(Date.now() - 24 * 3600e3).toISOString();
-  res.json({ events: core.recentEvents({ limit: 30, since }) });
+  res.json({ events: core.recentEvents({ limit: 30, since, branch: req.staff.branch || undefined }) });
 });
 app.use('/api/cashier', staff);
 
@@ -299,7 +309,9 @@ admin.post('/customers/:id/adjust', (req, res) => {
 });
 admin.delete('/customers/:id', (req, res) => { core.remove(Number(req.params.id)); res.json({ ok: true }); });
 admin.get('/events', (req, res) => {
-  res.json({ events: core.recentEvents({ limit: Math.min(500, Number(req.query.limit) || 200), type: req.query.type || undefined }) });
+  const s = settings.getAll();
+  const events = core.recentEvents({ limit: Math.min(500, Number(req.query.limit) || 200), type: req.query.type || undefined, branch: req.query.branch || undefined });
+  res.json({ events: events.map(e => ({ ...e, branch_name: settings.branchName(e.branch, s) })) });
 });
 admin.post('/promo', wrap(async (req, res) => {
   const text = String((req.body || {}).text || '').trim().slice(0, 500);
@@ -310,14 +322,17 @@ admin.post('/promo', wrap(async (req, res) => {
   res.json({ ok: true, result });
 }));
 admin.get('/export.csv', (req, res) => {
-  const rows = db.prepare('SELECT name, phone, code, stamps, rewards_available, total_stamps, rewards_redeemed, created_at, last_visit FROM customers ORDER BY id').all();
+  const s = settings.getAll();
+  const rows = db.prepare('SELECT name, phone, code, stamps, rewards_available, total_stamps, rewards_redeemed, home_branch, created_at, last_visit FROM customers ORDER BY id').all()
+    .map(r => ({ ...r, home_branch: settings.branchName(r.home_branch, s) }));
   const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const head = ['الاسم', 'الجوال', 'الكود', 'الأختام', 'هدايا جاهزة', 'مجموع الأختام', 'هدايا مستلمة', 'تاريخ التسجيل', 'آخر زيارة'];
+  const head = ['الاسم', 'الجوال', 'الكود', 'الأختام', 'هدايا جاهزة', 'مجموع الأختام', 'هدايا مستلمة', 'فرع التسجيل', 'تاريخ التسجيل', 'آخر زيارة'];
   const csv = '﻿' + [head.map(esc).join(','), ...rows.map(r => Object.values(r).map(esc).join(','))].join('\r\n');
   res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="customers.csv"' }).send(csv);
 });
 admin.get('/join-qr.svg', wrap(async (req, res) => {
-  const svg = await QRCode.toString(`${config.publicUrl}/join`, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#1E1F23', light: '#FFFFFF' } });
+  const b = String(req.query.b || '').replace(/[^a-z0-9_-]/gi, '');
+  const svg = await QRCode.toString(`${config.publicUrl}/join${b ? `?b=${b}` : ''}`, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#1E1F23', light: '#FFFFFF' } });
   res.type('image/svg+xml').send(svg);
 }));
 admin.post('/wallet/sync', wrap(async (req, res) => res.json(await wallet.refreshAll())));

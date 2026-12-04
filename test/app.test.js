@@ -130,8 +130,15 @@ test('staff routes need login', async () => {
   const r = await admin.put('/api/admin/settings').send({ cashierPin: '4321' }).expect(200);
   assert.equal(r.body.settings.cashierPinSet, true);
   assert.equal(r.body.settings.cashierPinHash, undefined);
-  await cashier.post('/api/login').send({ role: 'cashier', pin: '0000' }).expect(401);
-  await cashier.post('/api/login').send({ role: 'cashier', pin: '4321', name: 'أحمد' }).expect(200);
+  await cashier.post('/api/login').send({ role: 'cashier', pin: '0000', branch: 'b1' }).expect(401);
+  // two branches by default: the cashier must pick one
+  const br = await request(app).get('/api/branches').expect(200);
+  assert.deepEqual(br.body.branches.map(b => b.id), ['b1', 'b2']);
+  await cashier.post('/api/login').send({ role: 'cashier', pin: '4321', name: 'أحمد' }).expect(400);
+  await cashier.post('/api/login').send({ role: 'cashier', pin: '4321', name: 'أحمد', branch: 'zz' }).expect(400);
+  await cashier.post('/api/login').send({ role: 'cashier', pin: '4321', name: 'أحمد', branch: 'b1' }).expect(200);
+  const me = await cashier.get('/api/me').expect(200);
+  assert.equal(me.body.branchName, 'الفرع الأول');
   // cashier cannot reach admin
   await cashier.get('/api/admin/settings').expect(401);
   // form posts are refused (CSRF guard)
@@ -199,9 +206,14 @@ test('admin edits the reward and the stamp count; full cards become rewards', as
   // out-of-range values are clamped
   const s = await admin.put('/api/admin/settings').send({ stampsRequired: 99 }).expect(200);
   assert.equal(s.body.settings.stampsRequired, 12);
-  await admin.put('/api/admin/settings').send({ stampsRequired: 6, branches: [{ name: 'رام الله', lat: '31.9038', lng: '35.2034', radius: 200 }, { name: 'x', lat: 'bad', lng: 1 }] }).expect(200);
+  await admin.put('/api/admin/settings').send({ branches: [] }).expect(400);
+  await admin.put('/api/admin/settings').send({ stampsRequired: 6, branches: [
+    { id: 'b1', name: 'رام الله', lat: '31.9038', lng: '35.2034', radius: 200 },
+    { id: 'b2', name: 'نابلس', lat: 'bad', lng: 1 },
+  ], nearbyMessage: 'قريب من فرع {branch}؟ معك {stamps}/{required}' }).expect(200);
   const st = await admin.get('/api/admin/settings').expect(200);
-  assert.equal(st.body.branches.length, 1);
+  assert.equal(st.body.branches.length, 2);
+  assert.equal(st.body.branches[1].lat, null); // invalid coordinates are cleared, the branch stays
 });
 
 test('Apple Wallet pass is a signed bundle with the right fields', async () => {
@@ -216,6 +228,7 @@ test('Apple Wallet pass is a signed bundle with the right fields', async () => {
   assert.equal(pj.storeCard.headerFields[0].value, '1/6');
   assert.equal(pj.storeCard.secondaryFields[1].value, 'شنطة رياضية هدية');
   assert.match(pj.storeCard.auxiliaryFields[0].value, /هديتك جاهزة/);
+  assert.equal(pj.locations.length, 1); // only branches with coordinates
   assert.equal(pj.locations[0].latitude, 31.9038);
   assert.match(pj.locations[0].relevantText, /هديتك جاهزة/);
   const manifest = JSON.parse(files['manifest.json']);
@@ -294,4 +307,34 @@ test('NFC link and delete', async () => {
   await admin.delete(`/api/admin/customers/${sara.body.customers[0].id}`).send({}).expect(200);
   const all = await admin.get('/api/admin/customers').expect(200);
   assert.equal(all.body.total, 1);
+});
+
+test('two branches: records, stats, nearby text per branch', async () => {
+  await admin.put('/api/admin/settings').send({ branches: [
+    { id: 'b1', name: 'رام الله', lat: 31.9038, lng: 35.2034 },
+    { id: 'b2', name: 'نابلس', lat: 32.2211, lng: 35.2544 },
+  ] }).expect(200);
+  const c2 = request.agent(app);
+  await c2.post('/api/login').send({ role: 'cashier', pin: '4321', name: 'خالد', branch: 'b2' }).expect(200);
+  const cfg = await c2.get('/api/cashier/config').expect(200);
+  assert.equal(cfg.body.branchName, 'نابلس');
+  await c2.post('/api/cashier/stamp').send({ customerId: cust.id, amount: 200 }).expect(200);
+  const j = await request(app).post('/api/join').send({ name: 'رامي', phone: '0597778888', branch: 'b2' }).expect(201);
+  const st = await admin.get('/api/admin/stats').expect(200);
+  const nab = st.body.branches.find(b => b.id === 'b2');
+  assert.equal(nab.name, 'نابلس');
+  assert.ok(nab.stampsToday >= 1);
+  assert.equal(nab.joins30, 1);
+  assert.ok(nab.sales30 >= 200);
+  const ev = await admin.get('/api/admin/events?branch=b2').expect(200);
+  assert.ok(ev.body.events.length >= 2 && ev.body.events.every(e => e.branch === 'b2' && e.branch_name === 'نابلس'));
+  const list = await admin.get('/api/admin/customers?q=رامي').expect(200);
+  assert.equal(list.body.customers[0].home_branch_name, 'نابلس');
+  // the Apple pass has one location per branch, each with its own name
+  const pass = require('../src/apple').passJson(require('../src/core').byToken(j.body.token));
+  assert.equal(pass.locations.length, 2);
+  assert.match(pass.locations[1].relevantText, /نابلس/);
+  assert.match(pass.locations[0].relevantText, /رام الله/);
+  // Google class lists both stores
+  assert.equal(require('../src/google').classBody().merchantLocations.length, 2);
 });

@@ -56,6 +56,10 @@
           <ul class="list" id="near"></ul>
         </div>
       </div>
+      <div class="card" style="margin-top:18px;overflow-x:auto">
+        <h3>الفروع</h3>
+        <table><thead><tr><th>الفرع</th><th>أختام اليوم</th><th>أختام 30 يوم</th><th>مبيعات 30 يوم ₪</th><th>تسجيل جديد</th><th>هدايا مستلمة</th></tr></thead><tbody id="branchStats"></tbody></table>
+      </div>
       <div class="card" id="walletStatus" style="margin-top:18px"></div>
     </section>
 
@@ -114,7 +118,7 @@
         </form>
         <form class="card" id="msgForm">
           <h3>نصوص الإشعارات</h3>
-          <p class="mut" style="font-size:13px">بتقدر تستخدم: <code>{stamps}</code> الأختام، <code>{required}</code> المطلوب، <code>{remaining}</code> الباقي، <code>{reward}</code> الهدية، <code>{name}</code> الاسم، <code>{minPurchase}</code>، <code>{rule}</code> قاعدة الختم</p>
+          <p class="mut" style="font-size:13px">بتقدر تستخدم: <code>{stamps}</code> الأختام، <code>{required}</code> المطلوب، <code>{remaining}</code> الباقي، <code>{reward}</code> الهدية، <code>{name}</code> الاسم، <code>{branch}</code> اسم الفرع، <code>{minPurchase}</code>، <code>{rule}</code> قاعدة الختم</p>
           <div class="field"><label for="nearbyMessage">إشعار لما يقرب من المحل</label><textarea class="input" id="nearbyMessage" name="nearbyMessage" maxlength="200"></textarea><small>Apple بتعرض تقريباً أول 100 حرف</small></div>
           <div class="field"><label for="rewardReadyMessage">إشعار لما تكون الهدية جاهزة</label><textarea class="input" id="rewardReadyMessage" name="rewardReadyMessage" maxlength="200"></textarea></div>
           <div class="field"><label for="terms">الشروط</label><textarea class="input" id="terms" name="terms" maxlength="1000"></textarea></div>
@@ -129,7 +133,7 @@
         <a class="btn sm ghost" href="/api/admin/export.csv">تنزيل Excel (CSV)</a></div>
       <input class="input" id="custSearch" placeholder="ابحث بالاسم، الجوال أو الكود" style="max-width:420px;margin-bottom:14px">
       <div class="card" style="padding:6px 12px;overflow-x:auto">
-        <table><thead><tr><th>الاسم</th><th>الجوال</th><th>الأختام</th><th>هدايا جاهزة</th><th>مستلمة</th><th>Wallet</th><th>آخر زيارة</th><th></th></tr></thead><tbody id="custRows"></tbody></table>
+        <table><thead><tr><th>الاسم</th><th>الجوال</th><th>الأختام</th><th>هدايا جاهزة</th><th>مستلمة</th><th>فرع التسجيل</th><th>Wallet</th><th>آخر زيارة</th><th></th></tr></thead><tbody id="custRows"></tbody></table>
       </div>
       <div style="text-align:center;margin-top:12px"><button class="btn sm ghost hidden" id="custMore">عرض المزيد</button></div>
     </section>
@@ -137,12 +141,12 @@
     <!-- BRANCHES -->
     <section data-view="branches" class="hidden">
       <h1>الفروع والموقع</h1>
-      <p class="mut lead">لما الزبون يقرب من أي فرع، بيظهرله إشعار البطاقة على شاشة القفل. حط الإحداثيات من Google Maps (اضغط مطوّل على مكان المحل وانسخ الرقمين).</p>
+      <p class="mut lead">كل فرع إله اسم بيختاره الكاشير لما يدخل، وكل عملية بتنحسب على فرعها. البطاقة وحدة وبتشتغل بكل الفروع.<br>
+      حط موقع كل فرع عشان الزبون يوصله إشعار لما يقرب منه: أسهل إشي تفتح هاي الصفحة وانت بالفرع وتضغط «📍 موقعي»، أو من Google Maps اضغط مطوّل على المحل وانسخ الرقمين والصقهم بخانة خط العرض.</p>
       <form class="card" id="branchForm" style="max-width:760px">
         <div id="branchRows"></div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:6px">
           <button class="btn sm ghost" type="button" id="addBranch">+ فرع</button>
-          <button class="btn sm ghost" type="button" id="hereBranch">📍 استخدم موقعي الحالي</button>
         </div>
         <div class="savebar" style="margin-top:16px"><button class="btn">حفظ الفروع</button><span class="mut" id="branchSaved"></span></div>
       </form>
@@ -151,11 +155,13 @@
     <!-- LOG -->
     <section data-view="log" class="hidden">
       <h1>السجل</h1>
-      <select class="input" id="logType" style="max-width:240px;margin-bottom:14px">
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">
+      <select class="input" id="logBranch" style="max-width:220px"><option value="">كل الفروع</option></select>
+      <select class="input" id="logType" style="max-width:240px">
         <option value="">كل العمليات</option><option value="stamp">أختام</option><option value="redeem">هدايا مستلمة</option><option value="join">تسجيل</option><option value="adjust">تعديلات</option><option value="unstamp">تراجعات</option><option value="promo">عروض</option><option value="settings">إعدادات</option>
-      </select>
+      </select></div>
       <div class="card" style="padding:6px 12px;overflow-x:auto">
-        <table><thead><tr><th>الوقت</th><th>العملية</th><th>الزبون</th><th>الفاتورة</th><th>الموظف</th><th>ملاحظة</th></tr></thead><tbody id="logRows"></tbody></table>
+        <table><thead><tr><th>الوقت</th><th>العملية</th><th>الفرع</th><th>الزبون</th><th>الفاتورة</th><th>الموظف</th><th>ملاحظة</th></tr></thead><tbody id="logRows"></tbody></table>
       </div>
     </section>
 
@@ -185,7 +191,7 @@
           </form>
           <div class="card" style="margin-top:18px">
             <h3>بوستر الكاونتر</h3>
-            <p class="mut" style="font-size:13.5px">اطبعه وحطه جنب الكاشير. الزبون بيصوّر الكود وبيسجّل.</p>
+            <p class="mut" style="font-size:13.5px">اطبع واحد لكل فرع وحطه جنب الكاشير. الزبون بيصوّر الكود وبيسجّل، وبنعرف من أي فرع سجّل.</p>
             <a class="btn sm" href="/poster" target="_blank" rel="noopener">افتح البوستر للطباعة</a>
           </div>
           <div class="card" style="margin-top:18px" id="setupStatus"></div>
