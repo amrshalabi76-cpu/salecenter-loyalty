@@ -356,7 +356,9 @@ admin.post('/promo', wrap(async (req, res) => {
   if (!text) return res.status(400).json({ error: 'اكتب نص العرض' });
   settings.update({ promoText: text });
   core.logEvent(null, 'promo', { staff: req.staff.name, note: text });
-  const result = await wallet.refreshAll({ promo: { header: settings.get('storeName'), body: text } });
+  // A broadcast goes to everyone at once, so fill {placeholders} with the program values (no per-customer data).
+  const s = settings.getAll();
+  const result = await wallet.refreshAll({ promo: { header: s.storeName, body: settings.fill(text, s, null) } });
   res.json({ ok: true, result });
 }));
 admin.get('/export.csv', (req, res) => {

@@ -42,7 +42,7 @@
   };
   function fillForms() {
     for (const keys of Object.values(FORM_KEYS)) for (const k of keys) { const el = $('#' + k); if (el) el.value = S[k] ?? ''; }
-    $('#promoText').value = S.promoText || '';
+    $('#currentPromo').textContent = fill(S.promoText || '—', { stamps: 0, required: S.stampsRequired, remaining: S.stampsRequired, reward: S.rewardTitle, name: '', minPurchase: S.minPurchase });
     renderBranches(S.branches || []);
     $('#pinState').textContent = S.cashierPinSet ? 'في رمز محدد. الكاشير بيدخل فيه من شاشة الكاشير.' : '⚠ لسا ما في رمز. الكاشير ما بيقدر يدخل قبل ما تحدده.';
     preview();
@@ -107,6 +107,7 @@
       const a = r.result && r.result.apple;
       $('#promoSaved').textContent = a && a.devices ? `✓ انبعت (${a.sent} جهاز Apple)` : '✓ انحفظ على البطاقات';
       toast('تم إرسال العرض ✓');
+      $('#promoText').value = '';
     } catch (err) { $('#promoSaved').textContent = ''; toast(err.message, 'bad'); }
     finally { btn.disabled = false; }
   });

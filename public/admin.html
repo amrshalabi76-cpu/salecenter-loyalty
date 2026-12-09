@@ -117,7 +117,8 @@
         <form class="card" id="promoForm">
           <h3>ابعت عرض لكل الزبائن</h3>
           <p class="mut" style="font-size:13.5px">بيوصل إشعار على شاشة القفل لكل زبون عنده البطاقة بالـ Wallet، وبيظهر على ظهر البطاقة. (Google بيسمح بعدد محدود من الإشعارات باليوم.)</p>
-          <div class="field"><label for="promoText">نص العرض</label><textarea class="input" id="promoText" maxlength="500" required placeholder="مثلاً: خصم 20% على كل الأحذية هالويكند 🔥"></textarea></div>
+          <p class="mut" style="font-size:13px;margin:0 0 10px">المكتوب هلأ على البطاقات: «<span id="currentPromo"></span>»</p>
+          <div class="field"><label for="promoText">نص العرض الجديد</label><textarea class="input" id="promoText" maxlength="500" required placeholder="مثلاً: خصم 20% على كل الأحذية هالويكند 🔥"></textarea></div>
           <div class="savebar"><button class="btn">ابعت العرض</button><span class="mut" id="promoSaved"></span></div>
         </form>
         <form class="card" id="msgForm">
