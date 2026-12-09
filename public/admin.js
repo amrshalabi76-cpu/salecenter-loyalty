@@ -287,11 +287,27 @@
     $('#appleState').innerHTML = a.enabled
       ? `<span class="ok-dot"></span><b>شغّال</b> · ${esc(a.passTypeId)} · Team ${esc(a.teamId)}${a.validTo ? ` · الشهادة بتخلص ${esc(fmtDay(new Date(a.validTo).toISOString()))} (جددها قبلها)` : ''}${a.source === 'env' ? ' · من ملف الإعدادات على السيرفر' : ''}`
       : '<span class="ok-dot off"></span>لسا مش شغّال. اتبع الخطوات:';
-    $('#appleCard ol').classList.toggle('hidden', a.source === 'env');
+    toggleSteps('appleCard', a);
     $('#googleState').innerHTML = g.enabled
       ? `<span class="ok-dot"></span><b>شغّال</b> · Issuer ${esc(g.issuerId)} · ${esc(g.serviceAccountEmail || '')}`
       : '<span class="ok-dot off"></span>لسا مش شغّال. لحد ما يشتغل، زبائن الأندرويد بيستخدموا بطاقة الويب.';
-    $('#googleCard ol').classList.toggle('hidden', g.source === 'env');
+    toggleSteps('googleCard', g);
+  }
+  // When a wallet is already on, hide the setup steps behind a "change settings" button.
+  function toggleSteps(cardId, st) {
+    const card = $('#' + cardId);
+    const ol = $('ol', card), details = $('details', card);
+    let btn = $('.change-btn', card);
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'btn sm ghost change-btn'; btn.textContent = 'تغيير الإعدادات';
+      btn.addEventListener('click', () => { ol.classList.remove('hidden'); if (details) details.classList.remove('hidden'); btn.classList.add('hidden'); });
+      ol.before(btn);
+    }
+    const hide = st.enabled || st.source === 'env';
+    ol.classList.toggle('hidden', hide);
+    if (details) details.classList.toggle('hidden', hide);
+    btn.classList.toggle('hidden', !st.enabled || st.source === 'env');
   }
   const fileB64 = f => new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = bad; r.readAsDataURL(f); });
   $('#appleCsrBtn').addEventListener('click', async () => {
