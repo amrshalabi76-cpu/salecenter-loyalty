@@ -25,6 +25,8 @@
   function go(tab) {
     if (!$(`[data-view="${tab}"]`)) tab = 'home';
     $$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+    const onBtn = $(`#nav button[data-tab="${tab}"]`);
+    if (onBtn && onBtn.scrollIntoView) onBtn.scrollIntoView({ block: 'nearest', inline: 'center' });
     $$('[data-view]').forEach(v => v.classList.toggle('hidden', v.dataset.view !== tab));
     if (location.hash !== `#${tab}`) history.replaceState(null, '', `#${tab}`);
     if (loaders[tab]) loaders[tab]();
@@ -344,7 +346,7 @@
   // ---------- customers ----------
   let custOffset = 0, custQ = '', searchTimer;
   async function loadCustomers(reset) {
-    if (reset) { custOffset = 0; $('#custRows').innerHTML = ''; }
+    if (reset) { custOffset = 0; $('#custRows').innerHTML = ''; $('#custCards').innerHTML = ''; }
     const r = await api(`/api/admin/customers?q=${encodeURIComponent(custQ)}&offset=${custOffset}&limit=50`);
     $('#custTotal').textContent = `(${r.total})`;
     $('#custRows').insertAdjacentHTML('beforeend', r.customers.map(c => `
@@ -355,10 +357,18 @@
         <td>${c.wallet_apple ? '<span class="wal">Apple</span>' : ''}${c.wallet_google ? '<span class="wal">Google</span>' : ''}</td>
         <td class="mut">${fmtDate(c.last_visit)}</td><td><button class="btn sm ghost">فتح</button></td>
       </tr>`).join('') || (reset ? '<tr><td colspan="9" class="mut">ما في نتائج</td></tr>' : ''));
+    // Phone layout: one tappable card per customer (real <button>s so iOS Safari always registers the tap).
+    $('#custCards').insertAdjacentHTML('beforeend', r.customers.map(c => `
+      <button type="button" class="cust-card" data-id="${c.id}">
+        <span class="cc-top"><b>${esc(c.name)}</b><span class="pill${c.rewards_available ? '' : ' gray'}">${c.stamps}/${S.stampsRequired}</span></span>
+        <span class="cc-sub"><span class="ltr num">${esc(c.phone)}</span>${c.rewards_available ? ` · <b class="or">🎁 ${c.rewards_available} هدية جاهزة</b>` : ''}</span>
+        <span class="cc-sub mut">آخر زيارة: ${fmtDate(c.last_visit)}${c.home_branch_name ? ' · ' + esc(c.home_branch_name) : ''}${c.wallet_apple ? ' · Apple' : ''}${c.wallet_google ? ' · Google' : ''}</span>
+      </button>`).join('') || (reset ? '<p class="mut">ما في نتائج</p>' : ''));
     custOffset += r.customers.length;
     $('#custMore').classList.toggle('hidden', r.customers.length < 50);
   }
   $('#custRows').addEventListener('click', e => { const tr = e.target.closest('tr[data-id]'); if (tr) openCustomer(Number(tr.dataset.id)); });
+  $('#custCards').addEventListener('click', e => { const c = e.target.closest('[data-id]'); if (c) openCustomer(Number(c.dataset.id)); });
   $('#custSearch').addEventListener('input', e => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { custQ = e.target.value; loadCustomers(true); }, 250); });
   $('#custMore').addEventListener('click', () => loadCustomers(false));
 

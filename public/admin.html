@@ -136,7 +136,8 @@
       <div class="head-row"><h1>الزبائن <span class="mut" id="custTotal" style="font-size:16px"></span></h1>
         <a class="btn sm ghost" href="/api/admin/export.csv">تنزيل Excel (CSV)</a></div>
       <input class="input" id="custSearch" placeholder="ابحث بالاسم، الجوال أو الكود" style="max-width:420px;margin-bottom:14px">
-      <div class="card" style="padding:6px 12px;overflow-x:auto">
+      <div id="custCards" class="cust-cards"></div>
+      <div class="card cust-table" style="padding:6px 12px;overflow-x:auto">
         <table><thead><tr><th>الاسم</th><th>الجوال</th><th>الأختام</th><th>هدايا جاهزة</th><th>مستلمة</th><th>فرع التسجيل</th><th>Wallet</th><th>آخر زيارة</th><th></th></tr></thead><tbody id="custRows"></tbody></table>
       </div>
       <div style="text-align:center;margin-top:12px"><button class="btn sm ghost hidden" id="custMore">عرض المزيد</button></div>
@@ -260,7 +261,7 @@
 
 <!-- customer drawer -->
 <dialog id="custDlg" class="drawer">
-  <div class="drawer-head"><h2 id="dName"></h2><button class="btn sm ghost" id="dClose" aria-label="سكّر">✕</button></div>
+  <div class="drawer-head"><h2 id="dName"></h2><button class="btn sm ghost" id="dClose" type="button" aria-label="سكّر">✕ سكّر</button></div>
   <div class="dots" id="dDots" style="margin:12px 0"></div>
   <p id="dStatus" style="font-weight:700;margin:0 0 14px"></p>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px">
