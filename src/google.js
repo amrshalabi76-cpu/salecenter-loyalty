@@ -84,7 +84,10 @@ function objectBody(c, s = settings.getAll()) {
       { id: 'status', header: 'الحالة', body: ready ? `🎁 هديتك جاهزة: ${s.rewardTitle}` : `باقيلك ${remaining} ${remaining === 1 ? 'ختم' : 'أختام'} للهدية (${s.rewardTitle})` },
       { id: 'promo', header: 'آخر العروض', body: settings.fill(s.promoText, s, c) || ' ' },
     ],
-    linksModuleData: { uris: [{ uri: `${config.publicUrl}/c/${c.token}`, description: 'بطاقتك على الويب', id: 'card' }] },
+    linksModuleData: { uris: [
+      { uri: `${config.publicUrl}/c/${c.token}#rate`, description: '⭐ قيّم آخر زيارة', id: 'rate' },
+      { uri: `${config.publicUrl}/c/${c.token}`, description: 'بطاقتك على الويب', id: 'card' },
+    ] },
   };
 }
 

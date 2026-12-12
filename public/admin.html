@@ -30,6 +30,7 @@
       <button data-tab="messages">الرسائل والعروض</button>
       <button data-tab="customers">الزبائن</button>
       <button data-tab="branches">الفروع والموقع</button>
+      <button data-tab="ratings">التقييمات</button>
       <button data-tab="log">السجل</button>
       <button data-tab="setup">الإعدادات</button>
     </nav>
@@ -156,6 +157,20 @@
         </div>
         <div class="savebar" style="margin-top:16px"><button class="btn">حفظ الفروع</button><span class="mut" id="branchSaved"></span></div>
       </form>
+    </section>
+
+    <!-- RATINGS -->
+    <section data-view="ratings" class="hidden">
+      <h1>التقييمات</h1>
+      <p class="mut lead">بعد كل شراء الزبون بيقدر يقيّم زيارته. 4-5 نجوم بنطلب منهم يقيّموا على Google، و1-3 نجوم بتوصل هون بس، عشان تتصل بالزبون وتحل المشكلة.</p>
+      <div class="tiles" id="rTiles"></div>
+      <div class="grid2">
+        <div class="card" style="overflow-x:auto"><h3>حسب الفرع (30 يوم)</h3><table><thead><tr><th>الفرع</th><th>المتوسط</th><th>عدد</th></tr></thead><tbody id="rBranches"></tbody></table></div>
+        <div class="card" style="overflow-x:auto"><h3>حسب الموظف (30 يوم)</h3><table><thead><tr><th>الموظف</th><th>المتوسط</th><th>عدد</th></tr></thead><tbody id="rStaff"></tbody></table></div>
+      </div>
+      <div class="head-row" style="margin-top:18px"><h3 style="margin:0">آخر التقييمات</h3>
+        <label class="mut" style="font-size:14px;display:flex;gap:6px;align-items:center"><input type="checkbox" id="rLowOnly"> المنخفضة بس (1-3)</label></div>
+      <div id="rList" class="r-list" style="margin-top:10px"></div>
     </section>
 
     <!-- LOG -->

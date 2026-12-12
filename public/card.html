@@ -31,6 +31,18 @@
   .info h3{font-size:15px;margin-bottom:4px}
   .info p{margin:0 0 12px;font-size:14.5px;white-space:pre-line}
   .contact a{display:inline-block;margin-inline-end:14px;font-weight:700}
+  .rate{background:#fff;color:var(--char);border-radius:20px;padding:18px;margin-bottom:16px;border:2px solid var(--or)}
+  .rate h3{font-size:17px;margin:0 0 4px}
+  .rate p{margin:0;font-size:14px;color:var(--mut)}
+  .stars{display:flex;justify-content:center;gap:6px;margin:14px 0 4px;direction:ltr}
+  .stars button{all:unset;cursor:pointer;font-size:40px;line-height:1;color:#D5D6D9;transition:transform .1s;-webkit-tap-highlight-color:transparent}
+  .stars button.on{color:var(--or)}
+  .stars button:active{transform:scale(1.2)}
+  .stars button:focus-visible{outline:3px solid var(--or);border-radius:8px}
+  .rate textarea{width:100%;margin-top:10px}
+  .rate .btn{margin-top:10px}
+  .rate .skip{all:unset;cursor:pointer;display:block;text-align:center;margin-top:10px;font-size:13px;color:var(--mut);text-decoration:underline}
+  .gbtn{display:flex;align-items:center;justify-content:center;gap:8px;background:#fff;color:#202124;border:1.5px solid #dadce0;border-radius:14px;height:52px;font-weight:700;text-decoration:none;margin-top:12px}
 </style>
 </head>
 <body class="dark">
@@ -41,6 +53,28 @@
     <a class="btn" href="/join">سجّل بطاقة جديدة</a>
   </div>
   <section id="main" class="hidden">
+    <div class="rate hidden" id="rate" aria-live="polite">
+      <div id="rateAsk">
+        <h3 id="rateTitle">كيف كانت زيارتك اليوم؟</h3>
+        <p>رأيك بيهمنا وبيساعدنا نصير أحسن</p>
+        <div class="stars" id="stars" role="radiogroup" aria-label="التقييم">
+          <button type="button" data-v="1" aria-label="نجمة وحدة">★</button><button type="button" data-v="2" aria-label="نجمتين">★</button><button type="button" data-v="3" aria-label="3 نجوم">★</button><button type="button" data-v="4" aria-label="4 نجوم">★</button><button type="button" data-v="5" aria-label="5 نجوم">★</button>
+        </div>
+        <button type="button" class="skip" id="rateSkip">مش هلأ</button>
+      </div>
+      <div id="rateLow" class="hidden">
+        <h3>نعتذر إنه زيارتك ما كانت مثل ما بدك 🙏</h3>
+        <p>احكيلنا شو صار. رسالتك بتوصل للإدارة مباشرة، ومش رح تنشر.</p>
+        <textarea class="input" id="rateComment" maxlength="1000" placeholder="شو اللي ما عجبك؟"></textarea>
+        <button type="button" class="btn block" id="rateSend">ابعت للإدارة</button>
+      </div>
+      <div id="rateHigh" class="hidden">
+        <h3>شكراً كثير! 🧡</h3>
+        <p id="rateHighText">بيسعدنا إنه زيارتك عجبتك.</p>
+        <a class="gbtn hidden" id="rateGoogle" target="_blank" rel="noopener">⭐ اكتب تقييمك على Google</a>
+      </div>
+      <div id="rateDone" class="hidden"><h3>وصلتنا رسالتك، شكراً 🙏</h3><p>رح نتواصل معك إذا لزم.</p></div>
+    </div>
     <div class="pass" aria-label="بطاقة الولاء">
       <div class="pass-top">
         <img src="/assets/logo-h-orange.png" alt="Sale Center">

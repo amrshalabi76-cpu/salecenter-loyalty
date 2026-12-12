@@ -6,10 +6,57 @@
   const isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const isAndroid = /Android/.test(ua);
   let last = null;
+  let rating = null;      // pending rating { eventId, branchName }
+  let rateStage = 'ask';  // ask | low | high | done
+  const wantsRate = location.hash === '#rate';
+
+  function renderRate(d) {
+    const box = $('#rate');
+    if (d.pendingRating && rateStage === 'ask') {
+      rating = d.pendingRating;
+      $('#rateTitle').textContent = rating.branchName ? `كيف كانت زيارتك لفرع ${rating.branchName}؟` : 'كيف كانت زيارتك اليوم؟';
+      box.classList.remove('hidden');
+    } else if (!d.pendingRating && rateStage === 'ask') {
+      box.classList.add('hidden');
+      if (wantsRate && !renderRate.told) { renderRate.told = true; toast('ما في زيارة جديدة للتقييم. بعد شرائك الجاي بتقدر تقيّم 🙏'); }
+    }
+    if (wantsRate && !box.classList.contains('hidden') && !renderRate.scrolled) { renderRate.scrolled = true; box.scrollIntoView({ behavior: 'smooth' }); }
+  }
+  function stage(s) {
+    rateStage = s;
+    ['Ask', 'Low', 'High', 'Done'].forEach(k => $('#rate' + k).classList.toggle('hidden', k.toLowerCase() !== s));
+  }
+  $$('#stars button').forEach(b => {
+    b.addEventListener('mouseenter', () => $$('#stars button').forEach(x => x.classList.toggle('on', +x.dataset.v <= +b.dataset.v)));
+    b.addEventListener('click', async () => {
+      const v = +b.dataset.v;
+      $$('#stars button').forEach(x => x.classList.toggle('on', +x.dataset.v <= v));
+      try {
+        const r = await api(`/api/card/${encodeURIComponent(token)}/rating`, { method: 'POST', body: { eventId: rating.eventId, stars: v } });
+        if (v <= 3) { stage('low'); $('#rateComment').focus(); }
+        else {
+          stage('high');
+          if (r.reviewUrl) { $('#rateGoogle').href = r.reviewUrl; $('#rateGoogle').classList.remove('hidden'); $('#rateHighText').textContent = 'إذا عندك دقيقة، تقييمك على Google بيساعد ناس ثانيين يعرفونا 🙏'; }
+        }
+      } catch (err) { toast(err.message, 'bad'); }
+    });
+  });
+  $('#stars').addEventListener('mouseleave', () => $$('#stars button').forEach(x => x.classList.remove('on')));
+  $('#rateSend').addEventListener('click', async () => {
+    const t = $('#rateComment').value.trim();
+    if (!t) return toast('اكتب كم كلمة لو سمحت', 'bad');
+    try { await api(`/api/card/${encodeURIComponent(token)}/rating/comment`, { method: 'POST', body: { eventId: rating.eventId, comment: t } }); stage('done'); }
+    catch (err) { toast(err.message, 'bad'); }
+  });
+  $('#rateSkip').addEventListener('click', async () => {
+    try { await api(`/api/card/${encodeURIComponent(token)}/rating`, { method: 'POST', body: { eventId: rating.eventId, stars: 0 } }); } catch { /* ignore */ }
+    $('#rate').classList.add('hidden'); rateStage = 'done';
+  });
 
   function show(d) {
     $('#loading').classList.add('hidden');
     $('#main').classList.remove('hidden');
+    renderRate(d);
     const ready = d.rewardsAvailable > 0;
     $('#count').textContent = `${d.stamps}/${d.required}`;
     renderDots($('#dots'), d.stamps, d.required, ready);

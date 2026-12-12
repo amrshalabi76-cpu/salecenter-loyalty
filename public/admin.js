@@ -21,7 +21,7 @@
   $('#logout').addEventListener('click', async () => { await api('/api/logout', { method: 'POST', body: {} }); location.reload(); });
 
   // ---------- nav ----------
-  const loaders = { home: loadHome, customers: () => loadCustomers(true), log: loadLog, setup: loadSetup, rewards: preview };
+  const loaders = { ratings: loadRatings, home: loadHome, customers: () => loadCustomers(true), log: loadLog, setup: loadSetup, rewards: preview };
   function go(tab) {
     if (!$(`[data-view="${tab}"]`)) tab = 'home';
     $$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
@@ -128,6 +128,7 @@
       <div class="field"><label>خط العرض (lat)</label><input class="input ltr num b-lat" value="${esc(b.lat ?? '')}" placeholder="31.9038"></div>
       <div class="field"><label>خط الطول (lng)</label><input class="input ltr num b-lng" value="${esc(b.lng ?? '')}" placeholder="35.2034"></div>
       <div class="field"><label>المسافة م</label><input class="input ltr num b-rad" type="number" min="20" max="1000" value="${esc(b.radius || 150)}"></div>
+      <div class="field b-review-field"><label>رابط تقييم Google للفرع</label><input class="input ltr b-review" value="${esc(b.reviewUrl || '')}" placeholder="https://g.page/r/..." style="text-align:right"></div>
       <button class="btn sm ghost b-here" type="button" title="استخدم موقعي الحالي">📍 موقعي</button>
       ${b.id ? `<a class="btn sm ghost" href="/poster?b=${encodeURIComponent(b.id)}" target="_blank" rel="noopener">البوستر</a>` : '<span></span>'}
       <button class="btn sm ghost b-del" type="button" aria-label="احذف الفرع">✕</button>`;
@@ -156,7 +157,7 @@
   $('#addBranch').addEventListener('click', () => addBranchRow());
   $('#branchForm').addEventListener('submit', e => {
     e.preventDefault();
-    const branches = $$('.branch').map(r => ({ id: r.dataset.id, name: $('.b-name', r).value, lat: $('.b-lat', r).value, lng: $('.b-lng', r).value, radius: $('.b-rad', r).value }));
+    const branches = $$('.branch').map(r => ({ id: r.dataset.id, name: $('.b-name', r).value, lat: $('.b-lat', r).value, lng: $('.b-lng', r).value, radius: $('.b-rad', r).value, reviewUrl: $('.b-review', r).value.trim() }));
     save('branchForm', { branches }, $('#branchSaved'));
   });
 
@@ -171,6 +172,7 @@
       tile('زبائن نشيطين', st.active30, 'زاروا آخر 30 يوم'),
       tile('هدايا جاهزة', st.rewardsWaiting, 'بانتظار التسليم'),
       tile('هدايا مستلمة', st.rewardsRedeemed, `${st.redeemed30} آخر 30 يوم · ≈ ${Math.round(st.redeemed30 * (S.rewardValue || 0))} ₪`),
+      tile('التقييم', st.ratings && st.ratings.avg30 != null ? `${st.ratings.avg30} ★` : '—', st.ratings ? `${st.ratings.count30} تقييم · ${st.ratings.openLow} بدها متابعة` : ''),
       tile('بطاقات بالـ Wallet', walletCount, `Apple ${st.wallet.apple || 0} · Google ${st.wallet.google || 0}`),
     ].join('');
     drawChart(st.daily);
@@ -409,6 +411,40 @@
   $('#dDelete').addEventListener('click', async () => {
     if (!confirm(`حذف ${dc.name} نهائياً؟ بطاقته رح توقف تشتغل.`)) return;
     try { await api(`/api/admin/customers/${dc.id}`, { method: 'DELETE', body: {} }); $('#custDlg').close(); toast('انحذف'); }
+    catch (err) { toast(err.message, 'bad'); }
+  });
+
+  // ---------- ratings ----------
+  const starsTxt = n => '★'.repeat(n) + '☆'.repeat(5 - n);
+  async function loadRatings() {
+    const r = await api(`/api/admin/ratings?low=${$('#rLowOnly').checked ? 1 : 0}`);
+    const s = r.summary;
+    const tile = (k, v, sub, accent) => `<div class="tile ${accent ? 'accent' : ''}"><div class="k">${k}</div><div class="v">${v}</div>${sub ? `<div class="s">${sub}</div>` : ''}</div>`;
+    $('#rTiles').innerHTML = [
+      tile('متوسط التقييم', s.avg30 != null ? `${s.avg30} ★` : '—', 'آخر 30 يوم', true),
+      tile('عدد التقييمات', s.count30, 'آخر 30 يوم'),
+      tile('منخفضة (1-3)', s.low30, `${s.openLow} لسا بدها متابعة`),
+      tile('5 نجوم', s.dist[5] || 0, `4 نجوم: ${s.dist[4] || 0}`),
+    ].join('');
+    $('#rBranches').innerHTML = s.branches.map(b => `<tr><td>${esc(b.name)}</td><td class="num">${b.avg} ★</td><td class="num">${b.count}</td></tr>`).join('') || '<tr><td colspan="3" class="mut">لسا ما في</td></tr>';
+    $('#rStaff').innerHTML = s.staff.map(b => `<tr><td>${esc(b.name)}</td><td class="num">${b.avg} ★</td><td class="num">${b.count}</td></tr>`).join('') || '<tr><td colspan="3" class="mut">لسا ما في</td></tr>';
+    $('#rList').innerHTML = r.ratings.map(x => {
+      const low = x.stars <= 3;
+      const wa = x.customer_phone ? `https://wa.me/${esc(x.customer_phone.replace(/^0/, '970'))}?text=${encodeURIComponent(`مرحبا ${x.customer_name || ''}، معك سيل سنتر 🧡 شكراً على تقييمك، حابين نسمع منك أكثر ونصلّح الموضوع.`)}` : '';
+      return `<div class="r-item ${low ? 'low' : ''} ${x.handled ? 'handled' : ''}" data-id="${x.id}">
+        <div class="r-top"><span class="r-stars">${starsTxt(x.stars)}</span><span class="mut" style="font-size:12.5px">${esc(fmtDate(x.created_at))}</span></div>
+        <div><b>${esc(x.customer_name || 'زبون محذوف')}</b> <span class="mut ltr num">${esc(x.customer_phone || '')}</span></div>
+        <div class="mut" style="font-size:13px">${esc(x.branch_name || '—')}${x.staff ? ' · الموظف: ' + esc(x.staff) : ''}</div>
+        ${x.comment ? `<p class="r-comment">«${esc(x.comment)}»</p>` : ''}
+        ${low ? `<div class="r-actions">${wa ? `<a class="btn sm" href="${wa}" target="_blank" rel="noopener">📲 تواصل واتساب</a>` : ''}<button type="button" class="btn sm ghost r-handle">${x.handled ? '↩ رجّعها' : '✓ تمت المتابعة'}</button></div>` : ''}
+      </div>`;
+    }).join('') || '<p class="mut">لسا ما في تقييمات.</p>';
+  }
+  $('#rLowOnly').addEventListener('change', loadRatings);
+  $('#rList').addEventListener('click', async e => {
+    const b = e.target.closest('.r-handle'); if (!b) return;
+    const item = b.closest('[data-id]');
+    try { await api(`/api/admin/ratings/${item.dataset.id}`, { method: 'PATCH', body: { handled: !item.classList.contains('handled') } }); loadRatings(); }
     catch (err) { toast(err.message, 'bad'); }
   });
 

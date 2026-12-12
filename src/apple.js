@@ -38,6 +38,7 @@ function fields(c, s) {
       { key: 'progress', label: 'رصيدك', value: `أختام البطاقة الحالية: ${c.stamps}/${s.stampsRequired}\nهدايا جاهزة: ${c.rewards_available}\nهدايا استلمتها: ${c.rewards_redeemed}` },
       { key: 'code', label: 'رقم البطاقة', value: c.code },
       ...(contact ? [{ key: 'contact', label: 'تواصل معنا', value: contact }] : []),
+      { key: 'rate', label: 'قيّم زيارتك', value: `${config.publicUrl}/c/${c.token}#rate`, attributedValue: `<a href="${config.publicUrl}/c/${c.token}#rate">⭐ قيّم آخر زيارة</a>` },
       { key: 'card', label: 'بطاقتك على الويب', value: `${config.publicUrl}/c/${c.token}`, attributedValue: `<a href="${config.publicUrl}/c/${c.token}">افتح البطاقة</a>` },
       { key: 'terms', label: 'الشروط', value: settings.fill(s.terms, s, c) || ' ' },
     ],

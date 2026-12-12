@@ -21,6 +21,7 @@ const apple = require('./apple');
 const google = require('./google');
 const wallet = require('./wallet');
 const staffAccounts = require('./staff');
+const ratings = require('./ratings');
 appleSetup.setOnChange(() => apple.close());
 googleSetup.setOnChange(() => { google.resetClient(); google.syncClass().catch(e => console.warn('[google] class sync failed', e.message)); });
 
@@ -184,7 +185,18 @@ function cardCustomer(req, res) {
 }
 app.get('/api/card/:token', cardLimiter, (req, res) => {
   const c = cardCustomer(req, res); if (!c) return;
-  res.set('Cache-Control', 'no-store').json(publicCustomer(c));
+  res.set('Cache-Control', 'no-store').json({ ...publicCustomer(c), pendingRating: ratings.pending(c.id) });
+});
+app.post('/api/card/:token/rating', limiter(30), json, (req, res) => {
+  const c = cardCustomer(req, res); if (!c) return;
+  const { eventId, stars, comment } = req.body || {};
+  res.json(ratings.submit(c.id, { eventId, stars, comment }));
+});
+app.post('/api/card/:token/rating/comment', limiter(30), json, (req, res) => {
+  const c = cardCustomer(req, res); if (!c) return;
+  const { eventId, comment } = req.body || {};
+  ratings.addComment(c.id, eventId, comment);
+  res.json({ ok: true });
 });
 app.get('/c/:token/qr.svg', cardLimiter, wrap(async (req, res) => {
   const c = cardCustomer(req, res); if (!c) return;
@@ -321,7 +333,12 @@ admin.put('/settings', wrap(async (req, res) => {
   const walletResult = changed ? await wallet.refreshAll() : null;
   res.json({ settings: settings.publicView(next), walletRefreshed: changed, walletResult });
 }));
-admin.get('/stats', (req, res) => res.json({ ...core.stats(), staff: staffAccounts.stats() }));
+admin.get('/stats', (req, res) => res.json({ ...core.stats(), staff: staffAccounts.stats(), ratings: ratings.summary() }));
+admin.get('/ratings', (req, res) => res.json({
+  summary: ratings.summary(),
+  ratings: ratings.list({ low: req.query.low === '1', branch: req.query.branch || undefined, limit: Number(req.query.limit) || 100 }),
+}));
+admin.patch('/ratings/:id', (req, res) => { ratings.setHandled(req.params.id, !!(req.body || {}).handled); res.json({ ok: true }); });
 admin.get('/staff', (req, res) => res.json({ staff: staffAccounts.list() }));
 admin.post('/staff', (req, res) => res.status(201).json({ staff: staffAccounts.create(req.body || {}) }));
 admin.patch('/staff/:id', (req, res) => res.json({ staff: staffAccounts.update(Number(req.params.id), req.body || {}) }));
