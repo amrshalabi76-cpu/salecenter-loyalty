@@ -22,6 +22,7 @@ const google = require('./google');
 const wallet = require('./wallet');
 const staffAccounts = require('./staff');
 const ratings = require('./ratings');
+const webpush = require('./webpush');
 appleSetup.setOnChange(() => apple.close());
 googleSetup.setOnChange(() => { google.resetClient(); google.syncClass().catch(e => console.warn('[google] class sync failed', e.message)); });
 
@@ -146,7 +147,31 @@ app.use('/wallet/apple', apple.router());
 // ---------- public pages ----------
 app.get('/', (req, res) => res.redirect('/join'));
 app.get('/join', page('join.html'));
-app.get('/c/:token', page('card.html'));
+// Card page: link a per-customer manifest so "Add to Home Screen" opens this customer's card.
+const CARD_HTML = require('fs').readFileSync(path.join(PUB, 'card.html'), 'utf8');
+app.get('/c/:token', (req, res) => {
+  const t = String(req.params.token);
+  if (!/^[A-Za-z0-9_-]{10,60}$/.test(t)) return res.status(404).send('Not found');
+  res.set('Cache-Control', 'no-store').type('html')
+    .send(CARD_HTML.replace('<link rel="icon"', `<link rel="manifest" href="/c/${t}/manifest.webmanifest">\n<link rel="icon"`));
+});
+app.get('/c/:token/manifest.webmanifest', (req, res) => {
+  const t = String(req.params.token);
+  if (!/^[A-Za-z0-9_-]{10,60}$/.test(t)) return res.sendStatus(404);
+  res.type('application/manifest+json').send(JSON.stringify({
+    name: 'Sale Center | بطاقتي', short_name: 'Sale Center', start_url: `/c/${t}`, scope: '/', id: `/c/${t}`,
+    display: 'standalone', background_color: '#1E1F23', theme_color: '#1E1F23', dir: 'rtl', lang: 'ar',
+    icons: [
+      { src: '/img/icon-192.png', sizes: '192x192', type: 'image/png' },
+      { src: '/img/icon-512.png', sizes: '512x512', type: 'image/png' },
+      { src: '/img/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+    ],
+  }));
+});
+app.get('/sw.js', (req, res) => {
+  res.set({ 'Service-Worker-Allowed': '/', 'Cache-Control': 'no-cache' }).type('application/javascript').sendFile(path.join(PUB, 'sw.js'));
+});
+app.get('/api/push/key', (req, res) => res.json({ publicKey: webpush.publicKey() }));
 app.get('/cashier', page('cashier.html'));
 app.get('/admin', page('admin.html'));
 app.get('/poster', page('poster.html'));
@@ -185,7 +210,17 @@ function cardCustomer(req, res) {
 }
 app.get('/api/card/:token', cardLimiter, (req, res) => {
   const c = cardCustomer(req, res); if (!c) return;
-  res.set('Cache-Control', 'no-store').json({ ...publicCustomer(c), pendingRating: ratings.pending(c.id) });
+  res.set('Cache-Control', 'no-store').json({ ...publicCustomer(c), pendingRating: ratings.pending(c.id), pushEnabled: webpush.hasSub(c.id) });
+});
+app.post('/api/card/:token/push', limiter(30), json, (req, res) => {
+  const c = cardCustomer(req, res); if (!c) return;
+  webpush.subscribe(c.id, (req.body || {}).subscription, req.get('user-agent'));
+  res.status(201).json({ ok: true });
+});
+app.delete('/api/card/:token/push', limiter(30), json, (req, res) => {
+  const c = cardCustomer(req, res); if (!c) return;
+  webpush.unsubscribe(c.id, (req.body || {}).endpoint);
+  res.json({ ok: true });
 });
 app.post('/api/card/:token/rating', limiter(30), json, (req, res) => {
   const c = cardCustomer(req, res); if (!c) return;
@@ -333,7 +368,7 @@ admin.put('/settings', wrap(async (req, res) => {
   const walletResult = changed ? await wallet.refreshAll() : null;
   res.json({ settings: settings.publicView(next), walletRefreshed: changed, walletResult });
 }));
-admin.get('/stats', (req, res) => res.json({ ...core.stats(), staff: staffAccounts.stats(), ratings: ratings.summary() }));
+admin.get('/stats', (req, res) => res.json({ ...core.stats(), staff: staffAccounts.stats(), ratings: ratings.summary(), pushCustomers: webpush.count() }));
 admin.get('/ratings', (req, res) => res.json({
   summary: ratings.summary(),
   ratings: ratings.list({ low: req.query.low === '1', branch: req.query.branch || undefined, limit: Number(req.query.limit) || 100 }),

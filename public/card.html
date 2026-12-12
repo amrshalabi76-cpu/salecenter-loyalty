@@ -8,6 +8,10 @@
 <title>بطاقتي · سيل سنتر</title>
 <link rel="icon" href="/img/icon-64.png">
 <link rel="apple-touch-icon" href="/img/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sale Center">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="/static/app.css">
 <style>
   body{min-height:100vh;padding:20px 16px 40px}
@@ -42,6 +46,13 @@
   .rate textarea{width:100%;margin-top:10px}
   .rate .btn{margin-top:10px}
   .rate .skip{all:unset;cursor:pointer;display:block;text-align:center;margin-top:10px;font-size:13px;color:var(--mut);text-decoration:underline}
+  .install{background:var(--char2);border:1.5px dashed var(--or);border-radius:18px;padding:16px;margin-top:16px}
+  .install h3{margin:0 0 8px;font-size:16px}
+  .install ol{margin:0;padding-inline-start:20px;display:grid;gap:8px;font-size:14.5px}
+  .install .ico{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:7px;background:#3A3D44;vertical-align:middle;margin:0 2px}
+  .install .x{all:unset;cursor:pointer;float:left;color:#A9ACB3;font-size:13px;text-decoration:underline}
+  .notify{display:flex;align-items:center;gap:10px;justify-content:space-between;background:var(--char2);border-radius:16px;padding:14px;margin-top:16px}
+  .notify p{margin:0;font-size:14px}
   .gbtn{display:flex;align-items:center;justify-content:center;gap:8px;background:#fff;color:#202124;border:1.5px solid #dadce0;border-radius:14px;height:52px;font-weight:700;text-decoration:none;margin-top:12px}
 </style>
 </head>
@@ -105,6 +116,20 @@
       <p class="mut hidden" id="walletHint" style="font-size:13px;text-align:center;margin:0">احفظ هالصفحة على شاشة جوالك عشان توصلها بسرعة.</p>
     </div>
 
+    <div class="install hidden" id="install">
+      <button type="button" class="x" id="installX">إخفاء</button>
+      <h3>📲 ثبّت بطاقتك على شاشة الآيفون</h3>
+      <ol id="installSteps">
+        <li>اضغط زر المشاركة <span class="ico">⬆️</span> تحت بالمتصفح</li>
+        <li>اختار <b>«إضافة إلى الشاشة الرئيسية»</b> <span class="ico">➕</span></li>
+        <li>افتح أيقونة <b>Sale Center</b> من شاشتك، وفعّل الإشعارات 🔔</li>
+      </ol>
+      <p class="mut hidden" id="installSafari" style="margin:0;font-size:14px">افتح هاد الرابط بمتصفح <b>Safari</b> عشان تقدر تثبّت البطاقة على الشاشة.</p>
+    </div>
+    <div class="notify hidden" id="notify">
+      <p id="notifyText">🔔 بدك يوصلك إشعار مع كل ختم، ولما تجهز هديتك، وبالعروض؟</p>
+      <button type="button" class="btn sm" id="notifyBtn">فعّل الإشعارات</button>
+    </div>
     <div class="card info" style="margin-top:16px">
       <h3>آخر العروض</h3><p id="promo"></p>
       <h3>كيف بتشتغل؟</h3><p id="how"></p>

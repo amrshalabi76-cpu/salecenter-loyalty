@@ -6,6 +6,45 @@
   const isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const isAndroid = /Android/.test(ua);
   let last = null;
+  // ---------- home-screen card + push notifications ----------
+  const standalone = window.navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+  const inApp = /FBAN|FBAV|Instagram|WhatsApp|Line\/|Snapchat|TikTok/i.test(ua);
+  const pushOK = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => { });
+  function b64ToBytes(s) {
+    const pad = '='.repeat((4 - s.length % 4) % 4);
+    const raw = atob((s + pad).replace(/-/g, '+').replace(/_/g, '/'));
+    return Uint8Array.from(raw, ch => ch.charCodeAt(0));
+  }
+  function renderInstall(d) {
+    const dismissed = localStorage.getItem('sc_install_x') === '1';
+    const showInstall = isIOS && !standalone && !dismissed && !d.wallets.apple;
+    $('#install').classList.toggle('hidden', !showInstall);
+    $('#installSteps').classList.toggle('hidden', inApp);
+    $('#installSafari').classList.toggle('hidden', !inApp);
+    // Notifications: on iPhone only inside the installed icon; elsewhere wherever the browser supports push.
+    const canAsk = pushOK && (!isIOS || standalone) && Notification.permission !== 'denied';
+    const on = d.pushEnabled && pushOK && Notification.permission === 'granted';
+    $('#notify').classList.toggle('hidden', !(canAsk || on));
+    $('#notifyText').textContent = on ? '🔔 الإشعارات مفعّلة: بيوصلك إشعار مع كل ختم وبالعروض.' : '🔔 بدك يوصلك إشعار مع كل ختم، ولما تجهز هديتك، وبالعروض؟';
+    $('#notifyBtn').classList.toggle('hidden', on);
+  }
+  $('#installX').addEventListener('click', () => { localStorage.setItem('sc_install_x', '1'); $('#install').classList.add('hidden'); });
+  $('#notifyBtn').addEventListener('click', async () => {
+    const btn = $('#notifyBtn'); btn.disabled = true;
+    try {
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') { toast('ما انسمح بالإشعارات. بتقدر تفعّلها من إعدادات الجوال.', 'bad', 5000); return; }
+      const reg = await navigator.serviceWorker.ready;
+      const { publicKey } = await api('/api/push/key');
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(publicKey) });
+      await api(`/api/card/${encodeURIComponent(token)}/push`, { method: 'POST', body: { subscription: sub.toJSON() } });
+      toast('تم تفعيل الإشعارات 🔔');
+      if (last) { last.pushEnabled = true; renderInstall(last); }
+    } catch (err) { toast('ما زبط تفعيل الإشعارات. جرّب كمان مرة.', 'bad'); }
+    finally { btn.disabled = false; }
+  });
   let rating = null;      // pending rating { eventId, branchName }
   let rateStage = 'ask';  // ask | low | high | done
   const wantsRate = location.hash === '#rate';
@@ -57,6 +96,7 @@
     $('#loading').classList.add('hidden');
     $('#main').classList.remove('hidden');
     renderRate(d);
+    renderInstall(d);
     const ready = d.rewardsAvailable > 0;
     $('#count').textContent = `${d.stamps}/${d.required}`;
     renderDots($('#dots'), d.stamps, d.required, ready);
@@ -87,7 +127,7 @@
     $('#google').classList.toggle('hidden', !showGoogle);
     $('#apple').href = `${base}/apple.pkpass`;
     $('#google').href = `${base}/google`;
-    $('#walletHint').classList.toggle('hidden', showApple || showGoogle);
+    $('#walletHint').classList.toggle('hidden', showApple || showGoogle || standalone || !$('#install').classList.contains('hidden'));
     if (last && d.stamps > last.stamps) toast('انضافلك ختم جديد ✓');
     if (last && d.rewardsAvailable > last.rewardsAvailable) toast('🎁 مبروك! هديتك جاهزة', 'ok', 5000);
     last = d;

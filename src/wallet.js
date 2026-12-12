@@ -5,6 +5,7 @@ const core = require('./core');
 const settings = require('./settings');
 const apple = require('./apple');
 const google = require('./google');
+const webpush = require('./webpush');
 
 const pending = new Map(); // customerId -> info (debounced per customer)
 let timer = null;
@@ -27,6 +28,13 @@ async function flush() {
       await apple.notify(c.serial);
     } catch (e) { console.warn('[wallet] apple', e.message); }
     try {
+      // Home-screen card (Web Push)
+      const remaining = Math.max(0, s.stampsRequired - c.stamps);
+      if (info.completed) await webpush.toCustomer(c, 'هديتك جاهزة! 🎁', settings.fill(s.rewardReadyMessage, s, c));
+      else if (info.type === 'stamp') await webpush.toCustomer(c, 'انضافلك ختم ✓', `معك ${c.stamps} من ${s.stampsRequired} أختام${remaining ? `، باقيلك ${remaining} للهدية 🎁` : ''}. شكراً لزيارتك 🧡`);
+      else if (info.type === 'redeem') await webpush.toCustomer(c, 'استلمت هديتك 🎁', 'شكراً إلك! بلّش جمّع أختام من جديد 🧡');
+    } catch (e) { console.warn('[wallet] webpush', e.message); }
+    try {
       const notify = info.completed ? { header: 'هديتك جاهزة! 🎁', body: settings.fill(s.rewardReadyMessage, s, c) } : null;
       await google.updateObject(c, { notify });
     } catch (e) { console.warn('[wallet] google', e.message); }
@@ -48,6 +56,7 @@ async function refreshAll({ promo } = {}) {
     const ids = db.prepare('SELECT id FROM customers WHERE wallet_google=1').all();
     (async () => { for (const { id } of ids) { const c = core.byId(id); if (c) await google.updateObject(c).catch(() => { }); } })();
   } catch (e) { result.google = { error: e.message }; }
+  if (promo) { try { result.webpush = await webpush.toAll(promo.header, promo.body); } catch (e) { result.webpush = { error: e.message }; } }
   return result;
 }
 

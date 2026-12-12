@@ -22,7 +22,8 @@
     "node-forge": "^1.4.4",
     "passkit-generator": "^3.7.0",
     "qrcode": "^1.5.4",
-    "sharp": "^0.35.6"
+    "sharp": "^0.35.6",
+    "web-push": "^4.0.0"
   },
   "devDependencies": {
     "supertest": "^7.3.2"
