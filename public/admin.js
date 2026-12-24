@@ -105,7 +105,8 @@
     try {
       const r = await api('/api/admin/promo', { method: 'POST', body: { text } });
       const a = r.result && r.result.apple;
-      $('#promoSaved').textContent = a && a.devices ? `✓ انبعت (${a.sent} جهاز Apple)` : '✓ انحفظ على البطاقات';
+      const h = r.result && r.result.hosted;
+      $('#promoSaved').textContent = h && h.queued ? `✓ عم ينبعت لـ ${h.queued} بطاقة Apple` : a && a.devices ? `✓ انبعت (${a.sent} جهاز Apple)` : '✓ انحفظ على البطاقات';
       toast('تم إرسال العرض ✓');
       $('#promoText').value = '';
     } catch (err) { $('#promoSaved').textContent = ''; toast(err.message, 'bad'); }
@@ -226,7 +227,7 @@
   function renderStatus(el, st) {
     const line = (ok, label, hint) => `<li><span><span class="ok-dot ${ok ? '' : 'off'}"></span>${label}</span><span class="mut" style="font-size:13px">${hint}</span></li>`;
     el.innerHTML = `<h3>حالة الربط</h3><ul class="list">
-      ${line(st.apple.enabled, 'Apple Wallet', st.apple.enabled ? `${st.appleDevices} جهاز مسجّل` : 'اتبع خطوات «تشغيل Apple Wallet» بالإعدادات')}
+      ${line(st.apple.enabled || st.hosted.active, 'Apple Wallet', st.apple.enabled ? `${st.appleDevices} جهاز مسجّل` : st.hosted.active ? `عن طريق WalletWallet · ${st.hosted.passes} بطاقة` : 'اتبع خطوات «تشغيل Apple Wallet» بالإعدادات')}
       ${line(st.apple.https, 'تحديث تلقائي لبطاقات Apple', st.apple.https ? 'شغّال' : 'بدها رابط https')}
       ${line(st.google.enabled, 'Google Wallet', st.google.enabled ? st.google.classId : 'اتبع خطوات «تشغيل Google Wallet» بالإعدادات')}
       ${(() => { const all = S.branches || []; const geo = all.filter(b => b.lat != null && b.lng != null); return line(geo.length === all.length && geo.length > 0, 'إشعار قرب المحل', geo.length === all.length ? `${geo.length} فروع عليها موقع` : `${geo.length} من ${all.length} فروع عليها موقع. كمّل من "الفروع والموقع"`); })()}
@@ -288,7 +289,8 @@
     const stx = await api('/api/admin/status');
     renderStatus($('#setupStatus'), stx);
     $('#publicUrl').value = stx.publicUrl;
-    const [a, g] = await Promise.all([api('/api/admin/apple'), api('/api/admin/google')]);
+    const [a, g, h] = await Promise.all([api('/api/admin/apple'), api('/api/admin/google'), api('/api/admin/hosted')]);
+    renderHosted(h);
     $('#appleState').innerHTML = a.enabled
       ? `<span class="ok-dot"></span><b>شغّال</b> · ${esc(a.passTypeId)} · Team ${esc(a.teamId)}${a.validTo ? ` · الشهادة بتخلص ${esc(fmtDay(new Date(a.validTo).toISOString()))} (جددها قبلها)` : ''}${a.source === 'env' ? ' · من ملف الإعدادات على السيرفر' : ''}`
       : '<span class="ok-dot off"></span>لسا مش شغّال. اتبع الخطوات:';
@@ -298,6 +300,35 @@
       : '<span class="ok-dot off"></span>لسا مش شغّال. لحد ما يشتغل، زبائن الأندرويد بيستخدموا بطاقة الويب.';
     toggleSteps('googleCard', g);
   }
+  function renderHosted(h) {
+    const parts = [];
+    if (h.enabled) {
+      parts.push(h.active ? '<b>شغّال</b>' : '<b>شهادتك الخاصة شغّالة</b>، وهاد بس بيحدّث البطاقات القديمة');
+      if (h.plan) parts.push(`الخطة: ${esc(h.plan)}`, `استهلاك الشهر: ${esc(h.used)} من ${esc(h.limit)}`);
+      if (h.trialExpiresAt) parts.push(`التجربة بتخلص ${esc(fmtDay(new Date(h.trialExpiresAt).toISOString()))}`);
+      parts.push(`${h.passes} بطاقة`);
+      if (h.pending) parts.push(`${h.pending} بانتظار التحديث`);
+      if (h.usageError) parts.push('⚠ ما قدرنا نوصل للخدمة أو المفتاح موقوف');
+      else if (h.plan === 'free') parts.push('⚠ الخطة المجانية ما بتدعم ألوان وشعار المحل، لازم Pro');
+      if (h.lastError) parts.push(`⚠ آخر خطأ: ${esc(h.lastError.message || h.lastError.status)}`);
+    }
+    $('#hostedState').innerHTML = h.enabled ? `<span class="ok-dot"></span>${parts.join(' · ')}` : '<span class="ok-dot off"></span>مش شغّال.';
+    $('#hostedForm').classList.toggle('hidden', h.enabled);
+    $('#hostedOff').classList.toggle('hidden', h.source !== 'dashboard');
+  }
+  $('#hostedSave').addEventListener('click', async () => {
+    const btn = $('#hostedSave'); btn.disabled = true;
+    try {
+      await api('/api/admin/hosted', { method: 'POST', body: { apiKey: $('#hostedKey').value } });
+      $('#hostedKey').value = '';
+      toast('🎉 Apple Wallet اشتغل!', 'ok', 5000);
+      loadSetup();
+    } catch (err) { toast(err.message, 'bad', 6000); } finally { btn.disabled = false; }
+  });
+  $('#hostedOff').addEventListener('click', async () => {
+    if (!confirm('إذا وقفته، البطاقات اللي عند الزبائن ما بتعود تتحدّث. متأكد؟')) return;
+    try { await api('/api/admin/hosted', { method: 'DELETE', body: {} }); loadSetup(); } catch (err) { toast(err.message, 'bad'); }
+  });
   // When a wallet is already on, hide the setup steps behind a "change settings" button.
   function toggleSteps(cardId, st) {
     const card = $('#' + cardId);

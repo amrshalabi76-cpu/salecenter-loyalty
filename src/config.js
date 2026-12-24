@@ -62,6 +62,13 @@ const config = {
   },
 };
 
+// Apple Wallet through WalletWallet, until we have our own Apple certificate (see hosted.js).
+config.hosted = {
+  apiKey: e.WALLETWALLET_API_KEY || '',
+  apiBase: (e.WALLETWALLET_API_BASE || 'https://api.walletwallet.dev').replace(/\/+$/, ''),
+  gapMs: Number(e.WALLETWALLET_GAP_MS || 250),
+};
+
 config.whatsapp = {
   token: e.WHATSAPP_TOKEN || '',
   phoneNumberId: e.WHATSAPP_PHONE_NUMBER_ID || '',

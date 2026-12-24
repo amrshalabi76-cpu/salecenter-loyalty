@@ -5,6 +5,7 @@ const core = require('./core');
 const settings = require('./settings');
 const apple = require('./apple');
 const google = require('./google');
+const hosted = require('./hosted');
 const webpush = require('./webpush');
 
 const pending = new Map(); // customerId -> info (debounced per customer)
@@ -27,11 +28,17 @@ async function flush() {
     try {
       await apple.notify(c.serial);
     } catch (e) { console.warn('[wallet] apple', e.message); }
+    const remaining = Math.max(0, s.stampsRequired - c.stamps);
+    const stampText = `معك ${c.stamps} من ${s.stampsRequired} أختام${remaining ? `، باقيلك ${remaining} للهدية 🎁` : ''}. شكراً لزيارتك 🧡`;
+    // Undo and manual changes clear the last message, so the back of the card never shows an old count.
+    const note = info.completed ? settings.fill(s.rewardReadyMessage, s, c)
+      : info.type === 'stamp' ? `انضافلك ختم ✓ ${stampText}`
+      : info.type === 'redeem' ? 'استلمت هديتك 🎁 شكراً إلك!' : '';
+    hosted.enqueue(c.serial, { note, urgent: true });
     try {
       // Home-screen card (Web Push)
-      const remaining = Math.max(0, s.stampsRequired - c.stamps);
       if (info.completed) await webpush.toCustomer(c, 'هديتك جاهزة! 🎁', settings.fill(s.rewardReadyMessage, s, c));
-      else if (info.type === 'stamp') await webpush.toCustomer(c, 'انضافلك ختم ✓', `معك ${c.stamps} من ${s.stampsRequired} أختام${remaining ? `، باقيلك ${remaining} للهدية 🎁` : ''}. شكراً لزيارتك 🧡`);
+      else if (info.type === 'stamp') await webpush.toCustomer(c, 'انضافلك ختم ✓', stampText);
       else if (info.type === 'redeem') await webpush.toCustomer(c, 'استلمت هديتك 🎁', 'شكراً إلك! بلّش جمّع أختام من جديد 🧡');
     } catch (e) { console.warn('[wallet] webpush', e.message); }
     try {
@@ -42,13 +49,14 @@ async function flush() {
 }
 
 core.bus.on('changed', (c, info) => queue(c, info));
-core.bus.on('deleted', c => { google.expireObject(c).catch(() => { }); apple.notify(c.serial).catch(() => { }); });
+core.bus.on('deleted', c => { google.expireObject(c).catch(() => { }); apple.notify(c.serial).catch(() => { }); hosted.enqueue(c.serial, { urgent: true }); });
 
 // Settings changed: every card must be regenerated.
 async function refreshAll({ promo } = {}) {
   db.prepare(`UPDATE customers SET updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')`).run();
   const result = { apple: null, google: null };
   try { result.apple = await apple.notifyAll(); } catch (e) { result.apple = { error: e.message }; }
+  result.hosted = hosted.enqueueAll(promo ? { note: promo.body } : {});
   try {
     await google.syncClass();
     if (promo) result.google = await google.broadcast(promo.header, promo.body);

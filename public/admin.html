@@ -257,6 +257,16 @@
             <p class="mut" style="font-size:13px">نزّل <a href="https://www.apple.com/certificateauthority/AppleWWDRCAG4.cer" target="_blank" rel="noopener">AppleWWDRCAG4.cer</a> واختاره هون قبل الرفع: <input type="file" id="appleWwdr" accept=".cer,.pem,.crt"></p>
           </details>
         </div>
+        <div class="card" id="hostedCard">
+          <h3>Apple Wallet عن طريق WalletWallet</h3>
+          <p id="hostedState" class="mut" style="font-size:14px"></p>
+          <p class="mut" style="font-size:13.5px">بيشغّل زر Apple Wallet بدون حساب Apple Developer. لما يتفعّل حسابك وترفع شهادتك، البطاقات الجديدة بتصير تطلع باسمك لحالها.</p>
+          <div id="hostedForm">
+            <div class="field"><label for="hostedKey">المفتاح (API key) من <a href="https://www.walletwallet.dev/dashboard/" target="_blank" rel="noopener">حسابك بـ WalletWallet</a></label><input class="input ltr" id="hostedKey" type="password" autocomplete="off" placeholder="ww_live_..."></div>
+            <button class="btn sm" type="button" id="hostedSave">حفظ وتشغيل</button>
+          </div>
+          <button class="btn sm ghost hidden" type="button" id="hostedOff">إيقاف</button>
+        </div>
         <div class="card" id="googleCard">
           <h3>تشغيل Google Wallet</h3>
           <p id="googleState" class="mut" style="font-size:14px"></p>

@@ -12,6 +12,8 @@ const appleSetup = require('./apple-setup');
 const googleSetup = require('./google-setup');
 appleSetup.load();
 googleSetup.load();
+const hosted = require('./hosted');
+hosted.load();
 if (require('./settings').get('publicUrl')) config.publicUrl = require('./settings').get('publicUrl');
 const db = require('./db');
 const settings = require('./settings');
@@ -62,7 +64,7 @@ function publicCustomer(c, s = settings.getAll()) {
     promo: settings.fill(s.promoText, s, c), terms: settings.fill(s.terms, s, c),
     programName: s.programName, storeName: s.storeName,
     contact: { phone: s.phone, whatsapp: s.whatsapp, website: s.website, instagram: s.instagram, address: s.address },
-    wallets: { apple: config.apple.enabled, google: config.google.enabled },
+    wallets: { apple: config.apple.enabled || hosted.enabled(), google: config.google.enabled },
   };
 }
 function staffCustomer(c) {
@@ -246,7 +248,13 @@ app.get('/c/:token/strip.png', cardLimiter, wrap(async (req, res) => {
 }));
 app.get('/c/:token/apple.pkpass', cardLimiter, wrap(async (req, res) => {
   const c = cardCustomer(req, res); if (!c) return;
-  const buf = await apple.buildPass(c);
+  let buf;
+  if (!config.apple.enabled && hosted.enabled()) {
+    let p;
+    try { p = await hosted.open(c); } catch { return res.redirect(`/c/${c.token}?walletErr=1`); }
+    if (p.url) return res.set('Cache-Control', 'no-store').redirect(p.url);
+    buf = p.pkpass;
+  } else buf = await apple.buildPass(c);
   res.set({ 'Content-Type': 'application/vnd.apple.pkpass', 'Content-Disposition': 'attachment; filename="salecenter.pkpass"', 'Cache-Control': 'no-store' }).send(buf);
 }));
 app.get('/c/:token/google', cardLimiter, (req, res) => {
@@ -353,6 +361,7 @@ admin.get('/status', (req, res) => {
     publicUrl: config.publicUrl,
     apple: { enabled: config.apple.enabled, passTypeId: config.apple.passTypeId, https: config.publicUrl.startsWith('https://') },
     google: { enabled: config.google.enabled, issuerId: config.google.issuerId, classId: config.google.enabled ? google.classId() : null },
+    hosted: { active: hosted.enabled() && !config.apple.enabled, ...hosted.counts() },
     appleDevices: db.prepare('SELECT COUNT(*) n FROM apple_devices').get().n,
   });
 });
@@ -435,6 +444,9 @@ admin.post('/apple/cert', express.json({ limit: '1mb' }), wrap(async (req, res) 
   const st = await appleSetup.installCert(Buffer.from(String(cer), 'base64'), wwdr ? Buffer.from(String(wwdr), 'base64') : null);
   res.json(st);
 }));
+admin.get('/hosted', wrap(async (req, res) => res.json(await hosted.status())));
+admin.post('/hosted', wrap(async (req, res) => res.json(await hosted.save((req.body || {}).apiKey))));
+admin.delete('/hosted', wrap(async (req, res) => { hosted.remove(); res.json(await hosted.status()); }));
 admin.get('/google', (req, res) => res.json(googleSetup.status()));
 admin.post('/google', express.json({ limit: '1mb' }), (req, res) => res.json(googleSetup.save(req.body || {})));
 admin.post('/wallet/sync', wrap(async (req, res) => res.json(await wallet.refreshAll())));
@@ -454,9 +466,10 @@ app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
 module.exports = app;
 
 if (require.main === module) {
+  hosted.kick(); // send anything left over from before the restart
   app.listen(config.port, () => {
     console.log(`Sale Center loyalty running on :${config.port} (${config.publicUrl})`);
-    console.log(`  Apple Wallet: ${config.apple.enabled ? 'ON' : 'OFF (missing certificates)'}`);
+    console.log(`  Apple Wallet: ${config.apple.enabled ? 'ON' : hosted.enabled() ? 'ON (via WalletWallet)' : 'OFF (missing certificates)'}`);
     console.log(`  Google Wallet: ${config.google.enabled ? 'ON' : 'OFF (missing issuer / service account)'}`);
     if (!config.adminPassword && !config.adminPasswordHash) console.warn('  ⚠ ADMIN_PASSWORD is not set: admin login disabled');
     google.syncClass().catch(e => console.warn('[google] class sync failed', e.message));

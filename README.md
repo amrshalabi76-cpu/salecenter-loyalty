@@ -71,6 +71,7 @@
    1. نزّل `pass.csr` من الصفحة.
    2. ارفعه عند Apple، ونزّل منهم `pass.cer`.
    3. ارفع `pass.cer` بنفس الصفحة. بيشتغل فوراً.
+   - **بدون حساب Apple:** من نفس الصفحة، حط مفتاح [WalletWallet](https://www.walletwallet.dev/) (خطة Pro). لما ترفع شهادتك بعدين، البطاقات الجديدة بتطلع باسمك، والقديمة بتضل تتحدّث عن طريقهم.
 4. **Google Wallet:** من نفس الصفحة، Issuer ID وملف JSON.
 
 ## التشغيل السريع (بالسكربتات الجاهزة)
@@ -181,6 +182,7 @@ docker compose up -d --build
   - `core.js`: stamp, redeem and undo logic, with snapshots.
   - `settings.js`: admin-editable settings, validated and clamped.
   - `apple.js`: pkpass generation, the PassKit web service and APNs push.
+  - `hosted.js`: Apple Wallet through WalletWallet while there is no Apple certificate; updates go through a queue in SQLite.
   - `google.js`: loyalty class/object, save JWT, PATCH updates and `addMessage`.
   - `wallet.js`: debounced sync of both wallets on every change.
 - **Apple web service:** mounted at `/wallet/apple/v1/...`. `webServiceURL` is only written when `PUBLIC_URL` is https.

@@ -146,6 +146,10 @@
     }
   }
   load();
+  if (new URLSearchParams(location.search).get('walletErr')) {
+    toast('ما قدرنا نجهّز بطاقة Apple Wallet هلأ. جرّب بعد شوي.', 'bad', 6000);
+    history.replaceState(null, '', base);
+  }
   if (new URLSearchParams(location.search).get('new')) {
     toast('أهلاً فيك! هاي بطاقتك 🎉', 'ok', 4000);
     history.replaceState(null, '', base);
