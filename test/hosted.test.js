@@ -124,6 +124,20 @@ test('an offer reaches the cards', async () => {
   assert.equal(calls[0].body.notification, 'خصم 20% على الأحذية');
 });
 
+test('changing the gift reaches cards already issued, also right after a stamp change', async () => {
+  calls.length = 0;
+  await admin.post(`/api/admin/customers/${cust.id}/adjust`).send({ stamps: 0 }).expect(200);
+  await wallet.flush();
+  const r = await admin.put('/api/admin/settings').send({ rewardTitle: 'خصم 100 ₪', minPurchase: 200 }).expect(200);
+  assert.equal(r.body.walletResult.hosted.queued, 1);
+  for (let i = 0; i < 40 && (await hosted.status()).pending; i++) await new Promise(ok => setTimeout(ok, 25)); // on its own, without drain()
+  const last = calls.filter(c => c.method === 'PUT').at(-1).body;
+  assert.equal(last.headerFields[0].value, '0/6');
+  assert.equal(last.secondaryFields[1].value, 'خصم 100 ₪');
+  await admin.post(`/api/admin/customers/${cust.id}/adjust`).send({ stamps: 1 }).expect(200);
+  await settle();
+});
+
 test('an outage delays an update instead of losing it', async () => {
   failWith = { status: 503 };
   await admin.post('/api/cashier/stamp').send({ customerId: cust.id, force: true }).expect(200);
