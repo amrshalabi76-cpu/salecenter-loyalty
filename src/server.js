@@ -129,11 +129,15 @@ app.get('/vendor/jsQR.js', (req, res) => res.sendFile(require.resolve('jsqr/dist
 app.get('/health', (req, res) => res.json({ ok: true }));
 
 // ---------- images (used by Google Wallet + web card) ----------
-app.get('/img/strip/:spec.png', wrap(async (req, res) => {
+// strip = Google's hero shape (1032x336). apple-strip = the shape iPhone shows on a store card (375x144); any wider
+// image gets its sides cut off there. The extra side margin allows for small differences between iPhone models.
+const STRIPS = { strip: { width: 1032, height: 336 }, 'apple-strip': { width: 1125, height: 432, pad: 0.07 } };
+app.get('/img/:kind/:spec.png', wrap(async (req, res, next) => {
+  if (!Object.hasOwn(STRIPS, req.params.kind)) return next();
   const m = String(req.params.spec).match(/^(\d{1,2})-(\d{1,2})-([01])$/);
   if (!m) return res.sendStatus(404);
   const required = Math.min(12, Math.max(2, +m[2]));
-  const buf = await images.strip({ stamps: Math.min(+m[1], required), required, ready: m[3] === '1', width: 1032, height: 336 });
+  const buf = await images.strip({ stamps: Math.min(+m[1], required), required, ready: m[3] === '1', ...STRIPS[req.params.kind] });
   res.set('Cache-Control', 'public, max-age=31536000, immutable').type('png').send(buf);
 }));
 app.get('/img/logo-square.png', wrap(async (req, res) => res.set('Cache-Control', 'public, max-age=86400').type('png').send(await images.icon(660))));
@@ -466,7 +470,7 @@ app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
 module.exports = app;
 
 if (require.main === module) {
-  hosted.kick(); // send anything left over from before the restart
+  hosted.enqueueAll(); // cards whose design changed in this version, and anything left over; unchanged ones are skipped
   app.listen(config.port, () => {
     console.log(`Sale Center loyalty running on :${config.port} (${config.publicUrl})`);
     console.log(`  Apple Wallet: ${config.apple.enabled ? 'ON' : hosted.enabled() ? 'ON (via WalletWallet)' : 'OFF (missing certificates)'}`);

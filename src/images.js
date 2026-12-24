@@ -40,11 +40,11 @@ function giftSvg(cx, cy, s, color) {
 }
 
 // Stamp strip: `stamps` filled out of `required`; last slot shows a gift. ready=true -> all filled + glow.
-function stripSvg({ stamps, required, ready, width, height }) {
+function stripSvg({ stamps, required, ready, width, height, pad = 0.05 }) {
   const n = Math.max(2, Math.min(12, required));
   const rows = n > 6 ? 2 : 1;
   const perRow = Math.ceil(n / rows);
-  const padX = width * 0.05, padY = height * (rows === 1 ? 0.16 : 0.08);
+  const padX = width * pad, padY = height * (rows === 1 ? 0.16 : 0.08);
   const cellW = (width - padX * 2) / perRow;
   const cellH = (height - padY * 2) / rows;
   const r = Math.min(cellW * 0.42, cellH * 0.42);
@@ -73,9 +73,9 @@ function stripSvg({ stamps, required, ready, width, height }) {
   return out + '</svg>';
 }
 
-function strip({ stamps, required, ready = false, width = 1125, height = 432 }) {
-  const key = `strip:${stamps}:${required}:${ready ? 1 : 0}:${width}x${height}`;
-  return cached(key, () => sharp(Buffer.from(stripSvg({ stamps, required, ready, width, height }))).png().toBuffer());
+function strip({ stamps, required, ready = false, width = 1125, height = 432, pad = 0.05 }) {
+  const key = `strip:${stamps}:${required}:${ready ? 1 : 0}:${width}x${height}:${pad}`;
+  return cached(key, () => sharp(Buffer.from(stripSvg({ stamps, required, ready, width, height, pad }))).png().toBuffer());
 }
 
 // Square icon: stacked orange logo on charcoal.

@@ -66,7 +66,7 @@ function passBody(c, s = settings.getAll()) {
     color: '#1E1F23',
     logoURL: `${config.publicUrl}/img/logo-square.png`,
     iconURL: `${config.publicUrl}/img/icon-120.png`,
-    stripURL: `${config.publicUrl}/img/strip/${c.stamps}-${s.stampsRequired}-${ready ? 1 : 0}.png`,
+    stripURL: `${config.publicUrl}/img/apple-strip/${c.stamps}-${s.stampsRequired}-${ready ? 1 : 0}.png`,
     barcodeValue: c.code, barcodeFormat: 'QR', barcodeAltText: c.code,
     sharingProhibited: true,
     headerFields: [field('الأختام', `${c.stamps}/${s.stampsRequired}`)],

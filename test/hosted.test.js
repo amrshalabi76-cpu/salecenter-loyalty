@@ -79,7 +79,11 @@ test('a double tap makes one pass, within the limits of the API', async () => {
   const body = remote.get('r1');
   assert.equal(body.barcodeValue, cust.code);
   assert.equal(body.color, '#1E1F23');
-  assert.match(body.stripURL, /^https:\/\/loyalty\.test\/img\/strip\/1-6-0\.png$/);
+  assert.match(body.stripURL, /^https:\/\/loyalty\.test\/img\/apple-strip\/1-6-0\.png$/);
+  // same shape as the iPhone's strip area (375x144), or the first and last stamps get cut off
+  const img = await request(app).get(new URL(body.stripURL).pathname).expect(200);
+  assert.equal((img.body.readUInt32BE(16) / img.body.readUInt32BE(20)).toFixed(3), (375 / 144).toFixed(3));
+  await request(app).get('/img/other/1-6-0.png').expect(404);
   assert.equal(body.locations.length, 1);
   assert.match(body.locations[0].relevantText, /معك 1 من 6/);
   for (const f of [...body.headerFields, ...body.secondaryFields, ...body.backFields]) assert.ok(f.value.length >= 1 && f.value.length <= 256 && f.label.length <= 64);
