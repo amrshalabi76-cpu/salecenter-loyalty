@@ -25,6 +25,7 @@ const wallet = require('./wallet');
 const staffAccounts = require('./staff');
 const ratings = require('./ratings');
 const webpush = require('./webpush');
+const home = require('./home');
 appleSetup.setOnChange(() => apple.close());
 googleSetup.setOnChange(() => { google.resetClient(); google.syncClass().catch(e => console.warn('[google] class sync failed', e.message)); });
 
@@ -122,6 +123,10 @@ function checkAdminPassword(pw) {
 
 const json = express.json({ limit: '200kb' });
 
+// Customers' cards, their images and passes, and the API stay out of search engines.
+// robots.txt must not block these paths: a crawler has to be able to read this header to obey it.
+app.use(['/c', '/api', '/wallet'], (req, res, next) => { res.set('X-Robots-Tag', 'noindex, nofollow'); next(); });
+
 // ---------- static ----------
 app.use('/assets', express.static(path.join(config.root, 'assets'), { maxAge: '7d' }));
 app.use('/static', express.static(PUB, { maxAge: '1h', index: false }));
@@ -151,7 +156,9 @@ app.get('/img/logo-wide.png', wrap(async (req, res) => res.set('Cache-Control', 
 app.use('/wallet/apple', apple.router());
 
 // ---------- public pages ----------
-app.get('/', (req, res) => res.redirect('/join'));
+app.get('/', (req, res) => res.set('Cache-Control', 'no-cache').type('html').send(home.render()));
+app.get('/robots.txt', (req, res) => res.type('text/plain').send(home.robots()));
+app.get('/sitemap.xml', (req, res) => res.type('application/xml').send(home.sitemap()));
 app.get('/join', page('join.html'));
 // Card page: link a per-customer manifest so "Add to Home Screen" opens this customer's card.
 const CARD_HTML = require('fs').readFileSync(path.join(PUB, 'card.html'), 'utf8');

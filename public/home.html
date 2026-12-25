@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1E1F23">
+<title>محفظة ونقاط سيل سنتر | Sale Center</title>
+<meta name="description" content="{{description}}">
+<link rel="canonical" href="{{url}}/">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="ar_PS">
+<meta property="og:site_name" content="سيل سنتر">
+<meta property="og:title" content="محفظة ونقاط سيل سنتر">
+<meta property="og:description" content="{{description}}">
+<meta property="og:url" content="{{url}}/">
+<meta property="og:image" content="{{url}}/img/icon-512.png">
+<script type="application/ld+json">{{jsonld}}</script>
+<link rel="icon" href="/img/icon-192.png" sizes="192x192">
+<link rel="stylesheet" href="/static/app.css">
+<style>
+  .in{max-width:960px;margin:0 auto;padding-inline:20px}
+  .hero{background:var(--char);color:#fff;padding:24px 0 44px}
+  .hero .in{display:grid;gap:30px;align-items:center}
+  .logo{width:150px;display:block;margin-bottom:28px}
+  h1{font-size:clamp(34px,9vw,52px);font-weight:800;line-height:1.12;text-wrap:balance}
+  .hero p{font-size:18px;color:#D6D8DC;margin:12px 0 22px;max-width:34em}
+  .acts{display:grid;gap:10px;max-width:400px}
+  .hero .btn.ghost{color:#fff}
+  .pass{background:var(--char2);border-radius:22px;overflow:hidden;box-shadow:0 18px 40px rgba(0,0,0,.4);width:100%;max-width:400px;margin-inline:auto}
+  .row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 18px}
+  .row img{height:26px}
+  .row small{display:block;color:var(--or);font-weight:700;font-size:13px}
+  .row b{font-size:18px}
+  .pass .dots{padding:16px 18px;background:#141518}
+  section{padding:38px 0}
+  section.or{background:var(--or);color:var(--ink)}
+  h2{font-size:26px;font-weight:800;margin-bottom:12px}
+  section p{font-size:17px;margin:0 0 12px;max-width:38em}
+  .steps{list-style:none;margin:18px 0 0;padding:0;display:grid;gap:18px}
+  .steps b{display:block;font-size:20px;font-weight:800}
+  .two{display:grid;gap:34px}
+  footer{background:var(--char);color:#C9CBD0;padding:28px 0 36px;font-size:15px}
+  footer p{margin:0 0 10px}
+  footer a{font-weight:700;display:inline-block;padding:10px 0;margin-inline-end:22px}
+  @media(min-width:760px){.hero{padding:34px 0 64px}.hero .in,.two{grid-template-columns:1fr 1fr;gap:48px}.steps{grid-template-columns:repeat(3,1fr);gap:28px}}
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="in">
+    <div>
+      <img class="logo" src="/assets/logo-h-orange.png" alt="Sale Center سيل سنتر">
+      <h1>محفظة ونقاط سيل سنتر</h1>
+      <p>{{lead}}</p>
+      <div class="acts">
+        <a class="btn block hidden" id="openCard" href="/join">افتح بطاقتي وشوف نقاطي</a>
+        <a class="btn block" id="join" href="/join">سجّل وخذ بطاقتك ببلاش</a>
+      </div>
+    </div>
+    <div class="pass" role="img" aria-label="مثال على بطاقة سيل سنتر">
+      <div class="row"><img src="/assets/logo-h-orange.png" alt=""><div><small>نقاطك</small><b class="ltr">{{bonus}}/{{required}}</b></div></div>
+      <div class="dots" id="dots" data-on="{{bonus}}" data-of="{{required}}"></div>
+      <div class="row"><div><small>هديتك</small><b>{{reward}}</b></div></div>
+    </div>
+  </div>
+</header>
+<main>
+  <section>
+    <div class="in two">
+      <div>
+        <h2>شو هي محفظة سيل سنتر؟</h2>
+        <p>هي بطاقة ولاء على جوالك بدل البطاقة الورق. بتحفظها بمحفظة الجوال أو على شاشتك، وبتعرضها للكاشير مع كل شراء.</p>
+        <p>المحفظة لجمع النقاط والهدايا بس. ما فيها رصيد مصاري ولا بتطلب بطاقة بنك.</p>
+      </div>
+      <div>
+        <h2>كيف بشوف نقاط سيل سنتر؟</h2>
+        <p>افتح بطاقتك من جوالك، وبتلاقي عدد نقاطك فوق. كل نقطة هي ختم على البطاقة.</p>
+        <p>ضاعت بطاقتك أو غيّرت جوالك؟ اطلب من الكاشير يبعتلك رابطها على واتساب، ونقاطك بتضل محفوظة.</p>
+      </div>
+    </div>
+  </section>
+  <section class="or">
+    <div class="in">
+      <h2>كيف بتجمع نقاط وبتاخد هديتك</h2>
+      <ol class="steps">
+        <li><b>سجّل</b>{{step1}}</li>
+        <li><b>اشتري</b>{{step2}}</li>
+        <li><b>خذ هديتك</b>{{step3}}</li>
+      </ol>
+    </div>
+  </section>
+  <section>
+    <div class="in">
+      <h2>وين بتستعملها؟</h2>
+      <p>{{where}}</p>
+      <p class="mut">{{terms}}</p>
+    </div>
+  </section>
+</main>
+<footer>
+  <div class="in">
+    <p>سيل سنتر Sale Center، ملابس وأحذية بجنين.</p>
+    <a href="https://salecenter.ps">تسوّق من المتجر</a><a href="/join">سجّل بطاقة جديدة</a>
+  </div>
+</footer>
+<script src="/static/common.js"></script>
+<script src="/static/home.js"></script>
+</body>
+</html>
