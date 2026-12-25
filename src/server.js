@@ -26,6 +26,7 @@ const staffAccounts = require('./staff');
 const adminPassword = require('./admin-password');
 const ratings = require('./ratings');
 const webpush = require('./webpush');
+const storeLink = require('./store-link');
 const home = require('./home');
 appleSetup.setOnChange(() => apple.close());
 googleSetup.setOnChange(() => { google.resetClient(); google.syncClass().catch(e => console.warn('[google] class sync failed', e.message)); });
@@ -120,7 +121,7 @@ app.use('/assets/store', express.static(path.join(config.root, 'assets', 'store'
 app.use('/assets', express.static(path.join(config.root, 'assets'), { maxAge: '7d' }));
 app.use('/static', express.static(PUB, { maxAge: '1h', index: false }));
 app.get('/vendor/jsQR.js', (req, res) => res.sendFile(require.resolve('jsqr/dist/jsQR.js')));
-app.get('/health', (req, res) => res.json({ ok: true }));
+app.get('/health', (req, res) => res.json({ ok: true, storeLink: storeLink.health() }));
 
 // ---------- images (used by Google Wallet + web card) ----------
 // strip = Google's hero shape (1032x336). apple-strip = the shape iPhone shows on a store card (375x144); any wider
@@ -358,6 +359,7 @@ admin.use(requireRole('admin'), json);
 
 admin.get('/status', (req, res) => {
   res.json({
+    storeLink: storeLink.health(),
     publicUrl: config.publicUrl,
     apple: { enabled: config.apple.enabled, passTypeId: config.apple.passTypeId, https: config.publicUrl.startsWith('https://') },
     google: { enabled: config.google.enabled, issuerId: config.google.issuerId, classId: config.google.enabled ? google.classId() : null },
@@ -452,6 +454,11 @@ admin.post('/apple/cert', express.json({ limit: '1mb' }), wrap(async (req, res) 
 admin.get('/hosted', wrap(async (req, res) => res.json(await hosted.status())));
 admin.post('/hosted', wrap(async (req, res) => res.json(await hosted.save((req.body || {}).apiKey))));
 admin.delete('/hosted', wrap(async (req, res) => { hosted.remove(); res.json(await hosted.status()); }));
+admin.get('/store-link', (req, res) => res.json(storeLink.status()));
+admin.post('/store-link', limiter(10), wrap(async (req, res) => res.json(await storeLink.connect(req.body))));
+admin.put('/store-link/mode', wrap(async (req, res) => res.json(await storeLink.setMode(String((req.body || {}).mode)))));
+admin.put('/store-link/branches', (req, res) => res.json(storeLink.setBranches(req.body)));
+admin.delete('/store-link', wrap(async (req, res) => res.json(await storeLink.disconnect())));
 admin.get('/google', (req, res) => res.json(googleSetup.status()));
 admin.post('/google', express.json({ limit: '1mb' }), (req, res) => res.json(googleSetup.save(req.body || {})));
 admin.post('/wallet/sync', wrap(async (req, res) => res.json(await wallet.refreshAll())));
@@ -472,6 +479,7 @@ module.exports = app;
 
 if (require.main === module) {
   hosted.enqueueAll(); // cards whose design changed in this version, and anything left over; unchanged ones are skipped
+  storeLink.start();
   app.listen(config.port, () => {
     console.log(`Sale Center loyalty running on :${config.port} (${config.publicUrl})`);
     console.log(`  Apple Wallet: ${config.apple.enabled ? 'ON' : hosted.enabled() ? 'ON (via WalletWallet)' : 'OFF (missing certificates)'}`);

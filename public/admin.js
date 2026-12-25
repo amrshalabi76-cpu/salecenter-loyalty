@@ -21,7 +21,7 @@
   $('#logout').addEventListener('click', async () => { await api('/api/logout', { method: 'POST', body: {} }); location.reload(); });
 
   // ---------- nav ----------
-  const loaders = { ratings: loadRatings, home: loadHome, customers: () => loadCustomers(true), log: loadLog, setup: loadSetup, rewards: preview };
+  const loaders = { ratings: loadRatings, home: loadHome, customers: () => loadCustomers(true), log: loadLog, store: loadStore, setup: loadSetup, rewards: preview };
   function go(tab) {
     if (!$(`[data-view="${tab}"]`)) tab = 'home';
     $$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
@@ -195,6 +195,7 @@
       tile('التقييم', st.ratings && st.ratings.avg30 != null ? `${st.ratings.avg30} ★` : '—', st.ratings ? `${st.ratings.count30} تقييم · ${st.ratings.openLow} بدها متابعة` : ''),
       tile('بطاقات بالـ Wallet', walletCount, `Apple ${st.wallet.apple || 0} · Google ${st.wallet.google || 0}`),
     ].join('');
+    const link = $('#slAlert'); link.classList.toggle('hidden', status.storeLink !== 'stopped');
     drawChart(st.daily);
     $('#near').innerHTML = st.nearReward.length ? st.nearReward.map(c => {
       const msg = `أهلاً ${c.name} 👋 باقيلك ختم واحد وبتاخد ${S.rewardTitle} من سيل سنتر 🎁 مستنينك!`;
@@ -496,6 +497,57 @@
     const item = b.closest('[data-id]');
     try { await api(`/api/admin/ratings/${item.dataset.id}`, { method: 'PATCH', body: { handled: !item.classList.contains('handled') } }); loadRatings(); }
     catch (err) { toast(err.message, 'bad'); }
+  });
+
+  // ---------- store link ----------
+  const SL_STATUS = {
+    stamped: '✓ نزل ختم', would: '✓ كان بينزل ختم (تجربة)', below: 'أقل من الحد', no_phone: 'بدون رقم جوال', no_card: 'ما عنده بطاقة',
+    already: 'أخذ ختم بنفس اليوم', wholesale: 'جملة', reversed: '↩ رجع الختم (مرتجع)', review: '⚠ بدها مراجعة منك',
+  };
+  const SL_MODE = { off: 'مطفي', test: 'وضع التجربة: بيقرأ الفواتير وما بيعطي أختام', live: 'شغّال: الأختام بتنزل للزبائن' };
+  let slTimer = null;
+  function renderStore(l) {
+    $('#slState').innerHTML = `<span class="ok-dot ${l.mode === 'off' || l.health !== 'ok' ? 'off' : ''}"></span><b>${l.connected ? esc(SL_MODE[l.mode]) : 'لسا مش مربوط'}</b>${l.lastOk ? ` <span class="mut">· آخر قراءة ${esc(fmtDate(new Date(l.lastOk).toISOString()))}</span>` : ''}`;
+    $('#slProblem').textContent = l.problem ? `⚠ ${l.problem.message}` : '';
+    $('#slModes').classList.toggle('hidden', !l.connected);
+    $$('#slModes button').forEach(b => { b.disabled = b.dataset.mode === l.mode; });
+    $('#slOff').classList.toggle('hidden', !l.connected);
+    if (document.activeElement !== $('#slEmail') && l.email) $('#slEmail').value = l.email;
+    const shop = id => (l.warehouses.find(w => w.id === id) || {}).name || '';
+    if (!$('#slBranches').contains(document.activeElement)) {
+      $('#slBranches').innerHTML = l.warehouses.length ? '<p class="mut" style="font-size:13.5px">فرع المتجر، وشو هو بنظام الولاء:</p>' + l.warehouses.map(w => `<div class="field"><label for="slb${esc(w.id)}">${esc(w.name)}</label><select class="input" id="slb${esc(w.id)}" data-w="${esc(w.id)}"><option value="">بدون فرع</option>${(S.branches || []).map(b => `<option value="${esc(b.id)}" ${l.branches[w.id] === b.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></div>`).join('') : '';
+    }
+    $('#slCounts').textContent = Object.keys(l.counts).length ? 'آخر 7 أيام: ' + Object.entries(l.counts).map(([k, n]) => `${SL_STATUS[k] || k}: ${n}`).join(' · ') : '';
+    $('#slRows').innerHTML = l.recent.map(r => `<tr><td class="num">${r.id}</td><td>${r.kind === 'pos' ? esc(shop(r.warehouse) || 'POS') : 'أونلاين'}</td><td class="num">${r.amount != null ? r.amount + ' ₪' : ''}</td><td>${r.customer ? esc(r.customer) : r.phoneEnd ? `<span class="mut ltr">…${esc(r.phoneEnd)}</span>` : '—'}</td><td>${esc(SL_STATUS[r.status] || r.status)}</td><td class="mut">${fmtDate(new Date(r.seen_at).toISOString())}</td></tr>`).join('') || '<tr><td colspan="6" class="mut">لسا ما في فواتير جديدة من وقت الربط</td></tr>';
+  }
+  async function loadStore() {
+    renderStore(await api('/api/admin/store-link'));
+    clearTimeout(slTimer);
+    slTimer = setTimeout(() => { if (!$('[data-view="store"]').classList.contains('hidden')) loadStore().catch(() => {}); }, 20000);
+  }
+  $('#slForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const btn = $('#slForm button'); btn.disabled = true; btn.textContent = 'عم نجرّب الدخول…';
+    try {
+      renderStore(await api('/api/admin/store-link', { method: 'POST', body: { email: $('#slEmail').value, password: $('#slPass').value } }));
+      $('#slPass').value = '';
+      toast('انربط المتجر ✓', 'ok', 5000);
+    } catch (err) { toast(err.message, 'bad', 7000); } finally { btn.disabled = false; btn.textContent = 'ربط وتجربة'; }
+  });
+  $('#slModes').addEventListener('click', async e => {
+    const b = e.target.closest('button[data-mode]'); if (!b) return;
+    if (b.dataset.mode === 'live' && !confirm('من هلأ كل بيعة جديدة بتستحق ختم بينزل ختمها لحاله، والزبون بيوصله إشعار. نشغّل؟')) return;
+    b.disabled = true;
+    try { renderStore(await api('/api/admin/store-link/mode', { method: 'PUT', body: { mode: b.dataset.mode } })); toast('تمام ✓'); }
+    catch (err) { b.disabled = false; toast(err.message, 'bad', 7000); }
+  });
+  $('#slBranches').addEventListener('change', async e => {
+    const sel = e.target.closest('select[data-w]'); if (!sel) return;
+    try { await api('/api/admin/store-link/branches', { method: 'PUT', body: { [sel.dataset.w]: sel.value } }); toast('انحفظ ✓'); } catch (err) { toast(err.message, 'bad'); }
+  });
+  $('#slOff').addEventListener('click', async () => {
+    if (!confirm('الختم التلقائي بيوقف، وكلمة سر المستخدم بتنمسح من هون. متأكد؟')) return;
+    try { $('#slEmail').value = ''; renderStore(await api('/api/admin/store-link', { method: 'DELETE', body: {} })); } catch (err) { toast(err.message, 'bad'); }
   });
 
   // ---------- log ----------

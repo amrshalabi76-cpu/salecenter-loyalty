@@ -20,6 +20,7 @@
     "jsonwebtoken": "^9.0.3",
     "jsqr": "^1.4.0",
     "node-forge": "^1.4.4",
+    "node-html-parser": "^9.0.23",
     "passkit-generator": "^3.7.0",
     "qrcode": "^1.5.4",
     "sharp": "^0.35.6",

@@ -32,6 +32,7 @@
       <button data-tab="branches">الفروع والموقع</button>
       <button data-tab="ratings">التقييمات</button>
       <button data-tab="log">السجل</button>
+      <button data-tab="store">ربط المتجر</button>
       <button data-tab="setup">الإعدادات</button>
     </nav>
     <div class="side-foot">
@@ -44,6 +45,7 @@
     <!-- HOME -->
     <section data-view="home">
       <h1>الرئيسية</h1>
+      <p class="card hidden" id="slAlert" role="alert" style="margin-bottom:18px">⚠ الختم التلقائي من المتجر واقف. افتح <a href="#store">ربط المتجر</a> وشوف السبب، ولحد ما يرجع اختموا من شاشة الكاشير.</p>
       <div class="tiles" id="tiles"></div>
       <div class="grid2">
         <div class="card">
@@ -183,6 +185,37 @@
       </select></div>
       <div class="card" style="padding:6px 12px;overflow-x:auto">
         <table><thead><tr><th>الوقت</th><th>العملية</th><th>الفرع</th><th>الزبون</th><th>الفاتورة</th><th>الموظف</th><th>ملاحظة</th></tr></thead><tbody id="logRows"></tbody></table>
+      </div>
+    </section>
+
+    <!-- STORE LINK -->
+    <section data-view="store" class="hidden">
+      <h1>ربط المتجر</h1>
+      <div class="grid2">
+        <div class="card">
+          <h3>الختم التلقائي</h3>
+          <p id="slState" role="status"></p>
+          <p class="err" id="slProblem" role="alert"></p>
+          <p class="mut" style="font-size:13.5px">لما تتسجّل بيعة على الـPOS، أو يتسلّم طلب أونلاين، الختم بينزل لحاله حسب رقم الجوال. بيعة المحل بتاخد لحد دقيقة تقريباً، والطلب الأونلاين لحد 5 دقائق بعد ما تصير حالته «تم التسليم».</p>
+          <div id="slModes" class="hidden" style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn sm" type="button" data-mode="live">شغّل الختم الحقيقي</button>
+            <button class="btn sm ghost" type="button" data-mode="test">وضع التجربة</button>
+            <button class="btn sm ghost" type="button" data-mode="off">إيقاف</button>
+          </div>
+          <div id="slBranches" style="margin-top:14px"></div>
+        </div>
+        <form class="card" id="slForm" method="post">
+          <h3>مستخدم المتجر</h3>
+          <p class="mut" style="font-size:13.5px">اعمل بلوحة المتجر مستخدم جديد بيشوف «الطلبات» و«نقاط المبيعات» بس، بدون تعديل ولا حذف. لا تستعمل حسابك الشخصي.</p>
+          <div class="field"><label for="slEmail">إيميل المستخدم</label><input class="input ltr" id="slEmail" type="email" autocomplete="off" required style="text-align:right"></div>
+          <div class="field"><label for="slPass">كلمة سره بلوحة المتجر</label><input class="input ltr" id="slPass" type="password" autocomplete="new-password" required style="text-align:right"></div>
+          <div class="savebar"><button class="btn">ربط وتجربة</button><button class="btn ghost hidden" type="button" id="slOff">فك الربط</button></div>
+        </form>
+      </div>
+      <div class="card" style="margin-top:18px;overflow-x:auto">
+        <h3>آخر الفواتير</h3>
+        <p class="mut" id="slCounts" style="font-size:13.5px"></p>
+        <table><thead><tr><th>الفاتورة</th><th>من وين</th><th>المبلغ</th><th>الزبون</th><th>النتيجة</th><th>الوقت</th></tr></thead><tbody id="slRows"></tbody></table>
       </div>
     </section>
 
