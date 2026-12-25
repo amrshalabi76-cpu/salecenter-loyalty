@@ -223,3 +223,14 @@ test('off stops it, sales made while off never count, disconnect forgets the pas
   assert.equal(link.status().connected, false);
   assert.ok(!fs.existsSync(path.join(process.env.DATA_DIR, 'certs', 'store-link.json')));
 });
+
+test('pages ask for the current scripts, whatever the browser has cached', async () => {
+  const crypto = require('crypto');
+  const html = (await request(app).get('/admin').expect(200).expect('Cache-Control', 'no-cache')).text;
+  for (const f of ['admin.js', 'common.js']) {
+    const v = crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname, '..', 'public', f))).digest('hex').slice(0, 10);
+    assert.ok(html.includes(`/static/${f}?v=${v}"`), f);
+  }
+});
+
+test('a form the browser posts by itself lands back on the panel', () => request(app).post('/admin').type('form').send({ a: 1 }).expect(303).expect('Location', '/admin'));

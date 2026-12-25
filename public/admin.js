@@ -527,6 +527,7 @@
     clearTimeout(slTimer);
     slTimer = setTimeout(() => { if (!$('[data-view="store"]').classList.contains('hidden')) loadStore().catch(() => {}); }, 20000);
   }
+  $('#slForm button').disabled = false; // off in the HTML: without this script the browser would post the form itself
   $('#slForm').addEventListener('submit', async e => {
     e.preventDefault();
     const btn = $('#slForm button'); btn.disabled = true; btn.textContent = 'عم نجرّب الدخول…';

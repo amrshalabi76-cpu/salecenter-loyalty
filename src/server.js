@@ -1,4 +1,5 @@
 'use strict';
+const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const express = require('express');
@@ -56,7 +57,19 @@ app.use(cookieParser());
 
 // ---------- helpers ----------
 const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
-const page = f => (req, res) => res.sendFile(path.join(PUB, f));
+// Pages name their scripts and styles by content (?v=hash), so a new release never runs with a browser's cached old script.
+const assetVersion = new Map();
+const versioned = html => html.replace(/(\/static\/([\w.-]+\.(?:js|css)))(?:\?v=\w+)?(?=")/g, (m, url, file) => {
+  if (!assetVersion.has(file)) {
+    const full = path.join(PUB, file);
+    assetVersion.set(file, fs.existsSync(full) ? crypto.createHash('sha256').update(fs.readFileSync(full)).digest('hex').slice(0, 10) : '');
+  }
+  return assetVersion.get(file) ? `${url}?v=${assetVersion.get(file)}` : m;
+});
+const page = f => {
+  const html = versioned(fs.readFileSync(path.join(PUB, f), 'utf8'));
+  return (req, res) => res.set('Cache-Control', 'no-cache').type('html').send(html);
+};
 const limiter = (max, windowMin = 15) => rateLimit({ windowMs: windowMin * 60e3, limit: max, standardHeaders: 'draft-7', legacyHeaders: false, message: { error: 'محاولات كثيرة، جرّب بعد شوي' } });
 
 function publicCustomer(c, s = settings.getAll()) {
@@ -177,6 +190,7 @@ app.get('/sw.js', (req, res) => {
 app.get('/api/push/key', (req, res) => res.json({ publicKey: webpush.publicKey() }));
 app.get('/cashier', page('cashier.html'));
 app.get('/admin', page('admin.html'));
+app.post('/admin', (req, res) => res.redirect(303, '/admin')); // a form posted by the browser itself (old cached script): back to the page, body unread
 app.get('/poster', page('poster.html'));
 app.get('/manifest.webmanifest', (req, res) => res.type('application/manifest+json').send(JSON.stringify({
   name: 'Sale Center', short_name: 'Sale Center', start_url: '/cashier', display: 'standalone',
