@@ -80,6 +80,25 @@
     $('#cashierPin').value = '';
   });
 
+  // admin password
+  const PASS_IDS = ['#passCurrent', '#passNew', '#passAgain'];
+  const showPass = on => PASS_IDS.forEach(id => { $(id).type = on ? 'text' : 'password'; });
+  $('#passShow').addEventListener('change', e => showPass(e.target.checked));
+  $('#passForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const [current, next, again] = PASS_IDS.map(id => $(id).value);
+    $('#passErr').textContent = ''; $('#passSaved').textContent = '';
+    if (next !== again) { $('#passErr').textContent = 'كلمة السر الجديدة مش نفسها بالخانتين'; $('#passAgain').focus(); return; }
+    const btn = $('#passForm button'); btn.disabled = true;
+    try {
+      await api('/api/admin/password', { method: 'POST', body: { current, next } });
+      e.target.reset(); showPass(false);
+      $('#passSaved').textContent = '✓ تغيّرت. من هلأ ادخل بالجديدة';
+      toast('تغيّرت كلمة السر ✓');
+    } catch (err) { $('#passErr').textContent = err.message; }
+    finally { btn.disabled = false; }
+  });
+
   // live preview
   function fill(t, v) { return String(t || '').replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m)); }
   function preview() {

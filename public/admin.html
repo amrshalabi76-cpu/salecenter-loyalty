@@ -217,6 +217,17 @@
               <div class="savebar"><button class="btn sm">+ إضافة موظف</button></div>
             </form>
           </div>
+          <form class="card" id="passForm" method="post" style="margin-bottom:18px">
+            <h3>تغيير كلمة السر</h3>
+            <p class="mut" style="font-size:13.5px;margin-top:-6px">كلمة سر المدير للدخول على هاي اللوحة. لما تغيّرها، أي جهاز ثاني فاتح اللوحة بيطلع منها. رموز الموظفين ما بتتغيّر.</p>
+            <input type="text" autocomplete="username" value="admin" hidden>
+            <div class="field"><label for="passCurrent">كلمة السر الحالية</label><input class="input" id="passCurrent" type="password" autocomplete="current-password" required></div>
+            <div class="field"><label for="passNew">كلمة السر الجديدة (8 أحرف أو أرقام على الأقل)</label><input class="input" id="passNew" type="password" autocomplete="new-password" maxlength="128" required></div>
+            <div class="field"><label for="passAgain">اكتب الجديدة مرة ثانية</label><input class="input" id="passAgain" type="password" autocomplete="new-password" maxlength="128" required></div>
+            <label style="display:flex;gap:8px;align-items:center;font-size:14px;margin-bottom:12px"><input type="checkbox" id="passShow"> ورجيني اللي بكتبه</label>
+            <p class="err" id="passErr" role="alert"></p>
+            <div class="savebar"><button class="btn">تغيير كلمة السر</button><span class="mut" id="passSaved" role="status"></span></div>
+          </form>
           <form class="card" id="pinForm">
             <h3>رمز الكاشير</h3>
             <p class="mut" style="font-size:13.5px" id="pinState"></p>
@@ -325,6 +336,6 @@
 </dialog>
 
 <script src="/static/common.js"></script>
-<script src="/static/admin.js"></script>
+<script src="/static/admin.js?v=2"></script>
 </body>
 </html>
