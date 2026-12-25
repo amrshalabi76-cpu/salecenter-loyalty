@@ -40,3 +40,11 @@ test('customer cards and staff pages stay out of search engines', async () => {
   }
   for (const p of ['/admin', '/cashier', '/poster']) assert.match((await request(app).get(p).expect(200)).text, /name="robots" content="noindex"/);
 });
+
+test('store banners load on the store site, other assets stay same-origin', async () => {
+  const b = await request(app).get('/assets/store/sc-loyal-b1.png').expect(200);
+  assert.equal(b.headers['cross-origin-resource-policy'], 'cross-origin');
+  assert.equal(b.headers['access-control-allow-origin'], '*');
+  const l = await request(app).get('/assets/logo-h-orange.png').expect(200);
+  assert.equal(l.headers['access-control-allow-origin'], undefined);
+});

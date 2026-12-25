@@ -128,6 +128,11 @@ const json = express.json({ limit: '200kb' });
 app.use(['/c', '/api', '/wallet'], (req, res, next) => { res.set('X-Robots-Tag', 'noindex, nofollow'); next(); });
 
 // ---------- static ----------
+// Loyalty banners shown on the store (salecenter.ps), so other sites may load them.
+app.use('/assets/store', express.static(path.join(config.root, 'assets', 'store'), {
+  maxAge: '1d',
+  setHeaders: (res) => res.set({ 'Cross-Origin-Resource-Policy': 'cross-origin', 'Access-Control-Allow-Origin': '*' }),
+}));
 app.use('/assets', express.static(path.join(config.root, 'assets'), { maxAge: '7d' }));
 app.use('/static', express.static(PUB, { maxAge: '1h', index: false }));
 app.get('/vendor/jsQR.js', (req, res) => res.sendFile(require.resolve('jsqr/dist/jsQR.js')));
