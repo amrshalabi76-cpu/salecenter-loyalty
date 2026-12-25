@@ -128,7 +128,7 @@ async function request(url, opts = {}) {
         ...o, redirect: 'manual', signal: AbortSignal.timeout(20000),
         headers: { cookie: [...jar].map(([k, v]) => `${k}=${v}`).join('; ') },
       });
-    } catch (e) { throw new LinkError('network', 'ما قدرنا نوصل للمتجر'); }
+    } catch (e) { throw new LinkError('network', `ما قدرنا نوصل للمتجر (${(e.cause && e.cause.code) || e.name})`); }
     for (const c of res.headers.getSetCookie()) {
       const m = /^([^=;]+)=([^;]*)/.exec(c);
       if (m) jar.set(m[1].trim(), m[2]);
@@ -414,6 +414,9 @@ const connect = body => exclusive(async () => {
     await deliveredOrders();
   } catch (e) {
     jar = new Map();
+    // Kept so a failed try can be looked into later. Never holds what was typed.
+    setState('lastTry', { at: Date.now(), code: e.code || 'bug', message: e instanceof LinkError ? e.message : 'خطأ داخلي' });
+    if (!(e instanceof LinkError)) console.warn('[store] connect', e.stack);
     throw e instanceof LinkError ? err(e.message, e.code === 'network' ? 502 : 400) : e;
   }
   fs.mkdirSync(path.dirname(FILE), { recursive: true, mode: 0o700 });
@@ -422,6 +425,7 @@ const connect = body => exclusive(async () => {
   const map = getState('branches', {});
   // Names that match go first; what is left over can then be the main shop.
   for (const w of [...warehouses].sort((a, b) => /الرئيسي/.test(a.name) - /الرئيسي/.test(b.name))) if (map[w.id] === undefined) map[w.id] = guessBranch(w.name, branches, Object.values(map));
+  setState('lastTry', null);
   setState('warehouses', warehouses); setState('branches', map); setState('problem', null);
   if (mode() === 'off') setState('mode', 'test');
   await runNow({ orders: true });
@@ -459,6 +463,16 @@ const disconnect = () => exclusive(async () => {
   return status();
 });
 
+// Can this server open the store's sign-in page at all? Sends no user or password.
+async function reach() {
+  const kept = jar;
+  jar = new Map();
+  try {
+    const page = await request('./?account=login');
+    return page.doc.querySelector('input[name=token]') ? { ok: true } : { ok: false, message: `صفحة دخول المتجر ردّت بشكل ثاني (${page.status})` };
+  } catch (e) { return { ok: false, message: e.message }; } finally { jar = kept; }
+}
+
 // off | ok | stopped. Also on /health, so the link can be watched from outside.
 function health() {
   if (mode() === 'off') return 'off';
@@ -473,10 +487,10 @@ function status() {
   const counts = {};
   for (const r of db.prepare("SELECT status, COUNT(*) n FROM store_sales WHERE status<>'baseline' AND mode=? AND seen_at>=? GROUP BY status").all(mode(), Date.now() - 7 * DAY)) counts[r.status] = r.n;
   return {
-    connected: !!c, email: c ? c.email : '', mode: mode(), health: health(), problem: getState('problem', null), lastOk: getState('lastOk', null),
+    connected: !!c, email: c ? c.email : '', mode: mode(), health: health(), problem: getState('problem', null), lastOk: getState('lastOk', null), lastTry: getState('lastTry', null),
     warehouses: getState('warehouses', []), branches: getState('branches', {}), counts,
     recent: rows.map(({ phone, ...r }) => ({ ...r, phoneEnd: phone.slice(-3) })),
   };
 }
 
-module.exports = { start, runNow, connect, disconnect, setMode, setBranches, status, health, readPos, readOrders, readDelivery, readWarehouses, money, findPhone, cellsOf, totalOf };
+module.exports = { start, exclusive, runNow, connect, disconnect, reach, setMode, setBranches, status, health, readPos, readOrders, readDelivery, readWarehouses, money, findPhone, cellsOf, totalOf };

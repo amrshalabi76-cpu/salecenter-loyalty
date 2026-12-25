@@ -455,6 +455,7 @@ admin.get('/hosted', wrap(async (req, res) => res.json(await hosted.status())));
 admin.post('/hosted', wrap(async (req, res) => res.json(await hosted.save((req.body || {}).apiKey))));
 admin.delete('/hosted', wrap(async (req, res) => { hosted.remove(); res.json(await hosted.status()); }));
 admin.get('/store-link', (req, res) => res.json(storeLink.status()));
+admin.get('/store-link/reach', limiter(30), wrap(async (req, res) => res.json(await storeLink.exclusive(storeLink.reach))));
 admin.post('/store-link', limiter(10), wrap(async (req, res) => res.json(await storeLink.connect(req.body))));
 admin.put('/store-link/mode', wrap(async (req, res) => res.json(await storeLink.setMode(String((req.body || {}).mode)))));
 admin.put('/store-link/branches', (req, res) => res.json(storeLink.setBranches(req.body)));

@@ -505,10 +505,12 @@
     already: 'أخذ ختم بنفس اليوم', wholesale: 'جملة', reversed: '↩ رجع الختم (مرتجع)', review: '⚠ بدها مراجعة منك',
   };
   const SL_MODE = { off: 'مطفي', test: 'وضع التجربة: بيقرأ الفواتير وما بيعطي أختام', live: 'شغّال: الأختام بتنزل للزبائن' };
-  let slTimer = null;
+  let slTimer = null, reached = false;
   function renderStore(l) {
     $('#slState').innerHTML = `<span class="ok-dot ${l.mode === 'off' || l.health !== 'ok' ? 'off' : ''}"></span><b>${l.connected ? esc(SL_MODE[l.mode]) : 'لسا مش مربوط'}</b>${l.lastOk ? ` <span class="mut">· آخر قراءة ${esc(fmtDate(new Date(l.lastOk).toISOString()))}</span>` : ''}`;
-    $('#slProblem').textContent = l.problem ? `⚠ ${l.problem.message}` : '';
+    $('#slProblem').textContent = l.problem ? `⚠ ${l.problem.message}` : !l.connected && l.lastTry ? `⚠ آخر محاولة ربط ما زبطت (${fmtDate(new Date(l.lastTry.at).toISOString())}): ${l.lastTry.message}` : '';
+    if (!l.connected && !reached) { reached = true; api('/api/admin/store-link/reach').then(r => { $('#slReach').textContent = r.ok ? '✓ السيرفر واصل لموقع المتجر' : `⚠ السيرفر مش واصل للمتجر: ${r.message}`; }).catch(() => {}); }
+    if (l.connected) $('#slReach').textContent = '';
     $('#slModes').classList.toggle('hidden', !l.connected);
     $$('#slModes button').forEach(b => { b.disabled = b.dataset.mode === l.mode; });
     $('#slOff').classList.toggle('hidden', !l.connected);
@@ -532,7 +534,7 @@
       renderStore(await api('/api/admin/store-link', { method: 'POST', body: { email: $('#slEmail').value, password: $('#slPass').value } }));
       $('#slPass').value = '';
       toast('انربط المتجر ✓', 'ok', 5000);
-    } catch (err) { toast(err.message, 'bad', 7000); } finally { btn.disabled = false; btn.textContent = 'ربط وتجربة'; }
+    } catch (err) { toast(err.message, 'bad', 7000); loadStore().catch(() => {}); } finally { btn.disabled = false; btn.textContent = 'ربط وتجربة'; }
   });
   $('#slModes').addEventListener('click', async e => {
     const b = e.target.closest('button[data-mode]'); if (!b) return;

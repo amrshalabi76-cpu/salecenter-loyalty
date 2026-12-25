@@ -89,6 +89,8 @@ test('connect: checks the user, starts in test mode, old sales do not count', as
   await request(app).get('/api/admin/store-link').expect(401);
   await admin.post('/api/admin/store-link').send({ email: 'l@x.ps', password: 'wrong' }).expect(400);
   assert.equal(link.status().connected, false);
+  assert.equal(link.status().lastTry.code, 'login');
+  assert.deepEqual((await admin.get('/api/admin/store-link/reach').expect(200)).body, { ok: true });
   const r = await admin.post('/api/admin/store-link').send({ email: 'l@x.ps', password: PASS }).expect(200);
   assert.equal(r.body.mode, 'test'); assert.equal(r.body.health, 'ok');
   assert.deepEqual(r.body.branches, { 1: 'b1', 3: 'b2' });
