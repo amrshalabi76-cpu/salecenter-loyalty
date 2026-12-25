@@ -17,6 +17,7 @@ test('home page is indexable and names the wallet and points', async () => {
   const r = await request(app).get('/').expect(200);
   assert.match(r.text, /<title>محفظة ونقاط سيل سنتر/);
   assert.match(r.text, /محفظة سيل سنتر/);
+  assert.match(r.text, /<meta name="google-site-verification" content="tEiqdTGYccQPIYJtTh-WcGHVyA0T-Lnxipe_2NYCRRc">/);
   assert.match(r.text, /نقاط سيل سنتر/);
   assert.match(r.text, /rel="canonical" href="https:\/\/loyalty\.test\/"/);
   assert.ok(r.text.replace(/\u00a0/g, ' ').includes(settings.getAll().rewardTitle));
