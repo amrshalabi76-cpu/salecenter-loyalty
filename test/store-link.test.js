@@ -31,6 +31,7 @@ const server = http.createServer((req, res) => {
     const go = to => { res.statusCode = 302; res.setHeader('location', to); res.end(); };
     if (url.searchParams.get('account') === 'login') {
       if (req.method !== 'POST') { res.setHeader('set-cookie', 'pre=1; path=/'); return send(loginPage, 401); }
+      if (req.headers.origin !== `http://${req.headers.host}` || !req.headers.referer) return send('Error c715: forbidden', 403);
       store.logins++;
       const body = Buffer.concat(chunks).toString();
       if (!body.includes(PASS) || !body.includes('tok#1') || !/pre=1/.test(req.headers.cookie)) return send(loginPage, 401);

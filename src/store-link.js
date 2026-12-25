@@ -126,7 +126,8 @@ async function request(url, opts = {}) {
     try {
       res = await fetch(target, {
         ...o, redirect: 'manual', signal: AbortSignal.timeout(20000),
-        headers: { cookie: [...jar].map(([k, v]) => `${k}=${v}`).join('; ') },
+        // The panel answers 403 to a form that doesn't say which page it came from.
+        headers: { origin: BASE.origin, referer: target.href, 'user-agent': 'SaleCenterLoyalty/1.0', cookie: [...jar].map(([k, v]) => `${k}=${v}`).join('; ') },
       });
     } catch (e) { throw new LinkError('network', `ما قدرنا نوصل للمتجر (${(e.cause && e.cause.code) || e.name})`); }
     for (const c of res.headers.getSetCookie()) {
@@ -153,7 +154,8 @@ async function signIn(c) {
   if (!token) throw new LinkError('layout', 'صفحة دخول المتجر تغيّرت');
   const form = new FormData();
   for (const [k, v] of Object.entries({ email: c.email, password: c.password, remember: 'y', token: token.getAttribute('value') || '', submit: 'submit' })) form.set(k, v);
-  await request('./?account=login', { method: 'POST', body: form });
+  const sent = await request('./?account=login', { method: 'POST', body: form });
+  if (sent.status === 403) throw new LinkError('layout', 'المتجر رفض طلب الدخول نفسه (403)، قبل ما يفحص كلمة السر');
   const check = await request('./?app=pos.select');
   if (check.signedOut) { jar = new Map(); throw new LinkError('login', 'المتجر ما قبل الإيميل أو كلمة السر'); }
   signIns++;
