@@ -56,6 +56,11 @@ const server = http.createServer((req, res) => {
     }
     const show = /^order\.show\.(\d+)$/.exec(app);
     if (show) { const o = store.orders.find(x => x.id === Number(show[1])); return send(`<table>${o.fee ? `<tr><td>رسوم خدمة التوصيل</td><td>${o.fee}₪</td></tr>` : ''}<tr><td>المجموع النهائي</td><td>---900₪ ${o.total}₪</td></tr></table>`); }
+    const inv = /^pos\.show\.(\d+)$/.exec(app);
+    if (inv && !store.noInvoice) {
+      const o = [...store.sales[1], ...store.sales[3]].find(x => x.id === Number(inv[1]));
+      return send(`<table><tr><td>خصم خاص بالزبون؟ حذاء</td></tr>${o.off ? `<tr><td colspan="5">خصم خاص ${o.why ? `(${o.why})` : ''}</td> <td class="text-center">${o.off}<sup>₪</sup>-</td></tr>` : ''}<tr class="success"><td colspan="3">المجموع النهائي</td><td>1</td><td>---</td><td><del>900</del><sup>₪</sup><br> ${o.amount}<sup>₪</sup></td></tr></table>`);
+    }
     return send('?', 404);
   });
 });
@@ -210,6 +215,109 @@ test('sign-out, outage and a changed page: catches up, never doubles', async () 
   store.broken = false;
   await link.runNow();
   assert.equal(stamps(b), 2); assert.equal(link.health(), 'ok');
+});
+
+const gift = id => db.prepare('SELECT gift FROM store_sales WHERE kind=? AND id=?').get('pos', id).gift;
+const card = c => { const x = core.byId(c.id); return [x.stamps, x.rewards_available, x.rewards_redeemed]; };
+const full = () => { const c = member(); core.adjust(c.id, { stamps: 0, rewards_available: 1 }); return c; };
+const drop = (...ids) => { store.sales[1] = store.sales[1].filter(s => !ids.includes(s.id)); };
+
+test('gift: a 100 discount on a ready card is redeemed once, reported, and the sale can still earn a stamp', async () => {
+  settings.update({ rewardValue: 100 });
+  const a = full(), b = full();
+  sale(700, a.phone, 250, 1, { off: 100 }); sale(701, b.phone, 150, 3, { off: 100, why: 'هدية ولاء' });
+  await link.runNow(all); await link.runNow(all);
+  assert.deepEqual([card(a), card(b)], [[1, 0, 1], [0, 0, 1]]);
+  assert.deepEqual([st(700), st(701)], ['stamped', 'below']);
+  const g = (await admin.get('/api/admin/store-link').expect(200)).body.gifts;
+  assert.deepEqual(g.recent.map(r => [r.id, r.discount, r.amount]), [[701, 100, 150], [700, 100, 250]]);
+  assert.deepEqual(g.months.map(x => x.count), [1, 1]);
+  const csv = (await admin.get('/api/admin/gifts.csv').expect(200)).text;
+  assert.ok(csv.includes('"700"') && csv.includes('نظام الولاء'));
+  await request(app).get('/api/admin/gifts.csv').expect(401);
+  sale(702, a.phone, 150, 1, { off: 100 });
+  await link.runNow();
+  assert.equal(gift(702), 'no_ready'); assert.deepEqual(card(a), [1, 0, 1]);
+});
+
+test('gift: other discounts only alert or are ignored, and never touch a card', async () => {
+  const none = member(), big = full();
+  sale(710, none.phone, 150, 1, { off: 100 }); sale(711, '', 150, 1, { off: 100 }); sale(712, '0596666666', 150, 1, { off: 100 });
+  sale(713, big.phone, 150, 1, { off: 120 }); sale(714, big.phone, 150, 1, { off: 50 }); sale(715, big.phone, 150);
+  await link.runNow();
+  assert.deepEqual([710, 711, 712, 713, 714, 715].map(gift), ['no_ready', 'no_phone', 'no_card', 'bigger', '', '']);
+  assert.deepEqual([card(none), card(big)], [[1, 0, 0], [0, 1, 0]]);
+  const n = (await admin.get('/api/admin/status')).body.giftAlerts;
+  await admin.post('/api/admin/store-link/gifts/710/seen').send({}).expect(200);
+  assert.equal((await admin.get('/api/admin/status')).body.giftAlerts, n - 1);
+});
+
+test('gift: not on the sale that fills the card, but on the next one', async () => {
+  const a = member(), h = member();
+  core.adjust(a.id, { stamps: 5 }); core.adjust(h.id, { stamps: 5 });
+  core.addStamp(h.id, { staff: 'كاشير', amount: 300 });
+  const now = new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Hebron' }).slice(0, 5);
+  sale(720, a.phone, 300, 1, { off: 100, when: `اليوم ${now}` }); sale(721, h.phone, 300, 1, { off: 100, when: `اليوم ${now}` });
+  await link.runNow();
+  assert.deepEqual([720, 721].map(gift), ['early', 'early']);
+  assert.deepEqual([card(a), card(h)], [[0, 1, 0], [0, 1, 0]]);
+  sale(722, a.phone, 150, 1, { off: 100, when: `اليوم ${now}` });
+  await link.runNow();
+  assert.equal(gift(722), 'redeemed'); assert.deepEqual(card(a), [0, 0, 1]);
+});
+
+test('gift: redeemed by hand for the same sale is not taken twice', async () => {
+  const a = member(); core.adjust(a.id, { stamps: 0, rewards_available: 2 });
+  core.redeem(a.id, { staff: 'كاشير' });
+  sale(730, a.phone, 150, 1, { off: 100 });
+  await link.runNow();
+  assert.equal(gift(730), 'redeemed'); assert.deepEqual(card(a), [0, 1, 1]);
+});
+
+test('gift: a deleted sale gives back the gift and the stamp, also after later activity', async () => {
+  const a = full(), b = full();
+  sale(740, a.phone, 250, 1, { off: 100 }); sale(741, b.phone, 150, 1, { off: 100 }); sale(742, '', 5);
+  await link.runNow(all);
+  core.addStamp(b.id, { staff: 'x', amount: 300 });
+  drop(740, 741);
+  await link.runNow(all);
+  assert.deepEqual(card(a), [1, 0, 1], 'one missing read is not enough');
+  await link.runNow(all); await link.runNow(all);
+  assert.deepEqual([gift(740), gift(741)], ['returned', 'returned']);
+  assert.deepEqual([card(a), card(b)], [[0, 1, 0], [1, 1, 0]]);
+  assert.ok(!link.giftRows().some(r => r.id === 740 || r.id === 741));
+});
+
+test('gift: phone or discount corrected afterwards', async () => {
+  const a = full(), b = full();
+  sale(750, '', 150, 1, { off: 100 }); sale(751, b.phone, 150, 1, { off: 100 });
+  await link.runNow();
+  Object.assign(store.sales[1].find(s => s.id === 750), { phone: a.phone });
+  Object.assign(store.sales[1].find(s => s.id === 751), { amount: 250, off: 0 });
+  await link.runNow();
+  assert.deepEqual([gift(750), gift(751)], ['redeemed', '']);
+  assert.deepEqual([card(a), card(b)], [[0, 0, 1], [1, 1, 0]]);
+});
+
+test('gift: an invoice that cannot be opened never stops the stamps, and is tried again', async () => {
+  const a = full(); store.noInvoice = true;
+  sale(760, a.phone, 250, 1, { off: 100 });
+  await link.runNow();
+  assert.equal(gift(760), 'unread'); assert.equal(stamps(a), 1); assert.equal(link.health(), 'ok');
+  assert.ok(link.status().gifts.problem);
+  store.noInvoice = false;
+  const real = Date.now; Date.now = () => real() + 11 * 60e3;
+  try { await link.runNow(); } finally { Date.now = real; }
+  assert.equal(gift(760), 'redeemed'); assert.deepEqual(card(a), [1, 0, 1]); assert.equal(link.status().gifts.problem, null);
+});
+
+test('gift: the stamp on a gift sale can be switched off', async () => {
+  const a = full();
+  await admin.put('/api/admin/store-link/gift-stamp').send({ on: false }).expect(200);
+  sale(770, a.phone, 250, 1, { off: 100 });
+  await link.runNow();
+  assert.equal(st(770), 'gift_sale'); assert.deepEqual(card(a), [0, 0, 1]);
+  await admin.put('/api/admin/store-link/gift-stamp').send({ on: true }).expect(200);
 });
 
 test('off stops it, sales made while off never count, disconnect forgets the password', async () => {

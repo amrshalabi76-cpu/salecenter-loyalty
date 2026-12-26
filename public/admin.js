@@ -196,6 +196,8 @@
       tile('بطاقات بالـ Wallet', walletCount, `Apple ${st.wallet.apple || 0} · Google ${st.wallet.google || 0}`),
     ].join('');
     const link = $('#slAlert'); link.classList.toggle('hidden', status.storeLink !== 'stopped');
+    const ga = $('#giftAlert'); ga.classList.toggle('hidden', !status.giftAlerts);
+    ga.innerHTML = `⚠ في خصومات هدايا بدها مراجعة منك (${status.giftAlerts}). افتح <a href="#store">ربط المتجر</a>.`;
     drawChart(st.daily);
     $('#near').innerHTML = st.nearReward.length ? st.nearReward.map(c => {
       const msg = `أهلاً ${c.name} 👋 باقيلك ختم واحد وبتاخد ${S.rewardTitle} من سيل سنتر 🎁 مستنينك!`;
@@ -502,11 +504,31 @@
   // ---------- store link ----------
   const SL_STATUS = {
     stamped: '✓ نزل ختم', would: '✓ كان بينزل ختم (تجربة)', below: 'أقل من الحد', no_phone: 'بدون رقم جوال', no_card: 'ما عنده بطاقة',
-    already: 'أخذ ختم بنفس اليوم', wholesale: 'جملة', reversed: '↩ رجع الختم (مرتجع)', review: '⚠ بدها مراجعة منك',
+    already: 'أخذ ختم بنفس اليوم', wholesale: 'جملة', reversed: '↩ رجع الختم (مرتجع)', gift_sale: 'بيعة هدية، بدون ختم', review: '⚠ بدها مراجعة منك',
   };
   const SL_MODE = { off: 'مطفي', test: 'وضع التجربة: بيقرأ الفواتير وما بيعطي أختام', live: 'شغّال: الأختام بتنزل للزبائن' };
+  const SG_WHY = {
+    no_ready: 'الزبون ما عنده هدية جاهزة', early: 'البيعة نفسها كمّلت الأختام. الهدية من البيعة اللي بعدها', bigger: 'الخصم أكبر من الهدية، والزبون عنده هدية جاهزة ما انحسبت',
+    no_card: 'رقم الجوال ما عنده بطاقة ولاء', no_phone: 'ما انكتب رقم جوال',
+  };
+  function renderGifts(g) {
+    $('#sgHow').textContent = `الكاشير بيكتب ${g.value} بخانة «خصم خاص» مع رقم الجوال، والهدية بتتسجّل مستلمة لحالها. أي خصم بنفس القيمة وما في هدية جاهزة بيطلع هون للمراجعة، وما بيلمس البطاقة.`;
+    $('#sgStamp').checked = g.stamp;
+    $('#sgProblem').textContent = g.problem ? `⚠ الهدايا ما عم تنقرأ: ${g.problem.message}. الأختام ماشية عادي.` : '';
+    $('#sgAlerts').innerHTML = g.alerts.length ? `<h3>⚠ بدها مراجعة</h3><table><tbody>${g.alerts.map(a => `<tr><td class="num">${a.id}</td><td class="mut">${esc(a.day)} ${esc(a.time)}</td><td>${esc(a.shop)}</td><td>${esc(a.customer || '—')}</td><td class="num">خصم ${a.discount} ₪</td><td>${esc(SG_WHY[a.gift] || a.gift)}</td><td><button class="btn sm ghost" type="button" data-seen="${a.id}">راجعتها</button></td></tr>`).join('')}</tbody></table>` : '';
+    $('#sgMonths').innerHTML = g.months.map(m => `<tr><td class="num">${esc(m.month)}</td><td>${esc(m.shop)}</td><td class="num">${m.count}</td><td class="num">${m.discount} ₪</td><td class="num">${m.sales} ₪</td></tr>`).join('') || '<tr><td colspan="5" class="mut">لسا ما في هدايا من البيع</td></tr>';
+    $('#sgRows').innerHTML = g.recent.map(r => `<tr><td class="num">${r.id}</td><td class="mut">${esc(r.day)} ${esc(r.time)}</td><td>${esc(r.shop)}</td><td>${esc(r.customer || '—')}</td><td class="num">${r.amount} ₪</td><td class="num">${r.discount} ₪</td></tr>`).join('') || '<tr><td colspan="6" class="mut">لسا فاضي</td></tr>';
+  }
+  $('#sgStamp').addEventListener('change', async e => {
+    try { renderStore(await api('/api/admin/store-link/gift-stamp', { method: 'PUT', body: { on: e.target.checked } })); toast('انحفظ ✓'); } catch (err) { e.target.checked = !e.target.checked; toast(err.message, 'bad'); }
+  });
+  $('#sgAlerts').addEventListener('click', async e => {
+    const b = e.target.closest('button[data-seen]'); if (!b) return;
+    try { renderStore(await api(`/api/admin/store-link/gifts/${b.dataset.seen}/seen`, { method: 'POST', body: {} })); } catch (err) { toast(err.message, 'bad'); }
+  });
   let slTimer = null, reached = false;
   function renderStore(l) {
+    renderGifts(l.gifts);
     $('#slState').innerHTML = `<span class="ok-dot ${l.mode === 'off' || l.health !== 'ok' ? 'off' : ''}"></span><b>${l.connected ? esc(SL_MODE[l.mode]) : 'لسا مش مربوط'}</b>${l.lastOk ? ` <span class="mut">· آخر قراءة ${esc(fmtDate(new Date(l.lastOk).toISOString()))}</span>` : ''}`;
     $('#slProblem').textContent = l.problem ? `⚠ ${l.problem.message}` : !l.connected && l.lastTry ? `⚠ آخر محاولة ربط ما زبطت (${fmtDate(new Date(l.lastTry.at).toISOString())}): ${l.lastTry.message}` : '';
     if (!l.connected && !reached) { reached = true; api('/api/admin/store-link/reach').then(r => { $('#slReach').textContent = r.ok ? '✓ السيرفر واصل لموقع المتجر' : `⚠ السيرفر مش واصل للمتجر: ${r.message}`; }).catch(() => {}); }

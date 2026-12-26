@@ -26,6 +26,8 @@ const ORDER_DAYS = 75;             // online orders created in this window are w
 const MAX_PAGES = 40;
 const MAX_REVERSALS = 3;           // more than this in one pass looks like a misread page, not returns
 const DELIVERED = 7;
+const GIFT_RETRY_MS = 10 * MIN;    // wait after an invoice that couldn't be opened
+const GIFT_EARLY_MS = 15 * MIN;    // a stamp by hand this close before a sale is taken as that sale's stamp
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS store_sales (
@@ -47,6 +49,13 @@ CREATE INDEX IF NOT EXISTS store_sales_status ON store_sales(status, seen_at);
 CREATE INDEX IF NOT EXISTS store_sales_phone ON store_sales(phone);
 CREATE TABLE IF NOT EXISTS store_link_state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `);
+// The gift side of a sale. gift: NULL = read before gifts were tracked | '' none | redeemed | returned | would (test)
+// | unread (invoice not opened yet) | to look at: no_ready, early, bigger, no_card, no_phone
+{
+  const have = new Set(db.pragma('table_info(store_sales)').map(c => c.name));
+  for (const [name, type] of Object.entries({ gift: 'TEXT', gift_event: 'INTEGER', gift_customer: 'INTEGER', gift_seen: 'INTEGER NOT NULL DEFAULT 0', discount: 'REAL', read_key: "TEXT NOT NULL DEFAULT ''", sale_time: "TEXT NOT NULL DEFAULT ''" }))
+    if (!have.has(name)) db.exec(`ALTER TABLE store_sales ADD COLUMN ${name} ${type}`);
+}
 
 // ---------- small state ----------
 const getState = (k, def) => { const r = db.prepare('SELECT value FROM store_link_state WHERE key=?').get(k); return r ? JSON.parse(r.value) : def; };
@@ -106,6 +115,18 @@ function readDelivery(doc) {
     if (/^المجموع النهائي/.test(t)) grand = true;
   }
   return grand ? 0 : null;
+}
+// The cashier's own discount («خصم خاص») on a sale's page: 0 when there is none, null when the page can't be read.
+function readDiscount(doc) {
+  let grand = false, off = 0;
+  for (const tr of doc.querySelectorAll('tr')) {
+    const c = cellsOf(tr);
+    if (c.length < 2) continue;
+    const label = c[0].textContent.replace(/\s+/g, ' ').trim();
+    if (label.startsWith('خصم خاص')) { off = money(c[1].innerHTML); if (off === null) return null; }
+    if (label.startsWith('المجموع النهائي')) grand = true;
+  }
+  return grand ? off : null;
 }
 function readWarehouses(doc) {
   const out = new Map();
@@ -197,6 +218,17 @@ async function deliveredOrders() {
   throw new LinkError('layout', 'ما قدرنا نكمّل قراءة الطلبات');
 }
 
+// Never stops the stamps: an invoice that can't be opened is tried again later.
+let giftPause = 0;
+async function saleDiscount(id) {
+  if (Date.now() < giftPause) return null;
+  let off = null, why = 'ما قدرنا نقرأ الخصم من فاتورة المتجر';
+  try { off = readDiscount(await open(`pos.show.${id}`)); } catch (e) { if (!(e instanceof LinkError)) throw e; why = e.message; }
+  if (off === null) { giftPause = Date.now() + GIFT_RETRY_MS; setState('giftProblem', { message: why, at: Date.now() }); }
+  else { giftPause = 0; if (getState('giftProblem', null)) setState('giftProblem', null); }
+  return off;
+}
+
 // ---------- deciding ----------
 const localDay = t => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(t);
 function saleDay(text) {
@@ -219,14 +251,73 @@ function stampedByHand(customerId, day) {
     .some(e => localDay(new Date(e.created_at)) === day);
 }
 
+// ---------- gifts ----------
+const localMinute = t => new Date(t).toLocaleString('sv-SE', { timeZone: TZ }).slice(0, 16);
+const saleTime = text => (/(\d{1,2}:\d{2})/.exec(text || '') || ['', ''])[1].padStart(5, '0');
+const setGift = (row, v) => db.prepare('UPDATE store_sales SET gift=@gift, gift_event=@gift_event, gift_customer=@gift_customer, discount=@discount, gift_seen=0 WHERE kind=@kind AND id=@id')
+  .run({ gift_event: null, gift_customer: null, ...v, kind: row.kind, id: row.id });
+
+// The gift counts from the sale after the one that filled the card.
+function giftBefore(c, row) {
+  if (c.rewards_available !== 1) return c.rewards_available > 1;
+  const filled = db.prepare("SELECT id, created_at FROM events WHERE customer_id=? AND undone=0 AND type='stamp' AND json_extract(snapshot,'$.rewards_available')=0 ORDER BY id DESC LIMIT 1").get(c.id);
+  if (!filled) return true;
+  const by = db.prepare('SELECT kind, id FROM store_sales WHERE event_id=?').get(filled.id);
+  if (by && by.kind === row.kind) return by.id < row.id;
+  return localMinute(Date.parse(filled.created_at) + (by ? 0 : GIFT_EARLY_MS)) < `${row.day} ${row.sale_time || '23:59'}`;
+}
+// The cashier already pressed «redeem» on the loyalty screen for this sale.
+function redeemedByHand(customerId, day) {
+  const from = new Date(Date.parse(`${day}T00:00:00Z`) - DAY).toISOString();
+  return db.prepare(`SELECT id, created_at FROM events e WHERE customer_id=? AND type='redeem' AND undone=0 AND created_at>=?
+      AND NOT EXISTS (SELECT 1 FROM store_sales s WHERE s.gift_event=e.id) ORDER BY id DESC`).all(customerId, from)
+    .find(e => localDay(new Date(e.created_at)) === day);
+}
+function returnGift(row) {
+  const ev = db.prepare('SELECT * FROM events WHERE id=?').get(row.gift_event);
+  const c = ev && !ev.undone && core.byId(ev.customer_id);
+  if (c) {
+    const latest = db.prepare('SELECT id FROM events WHERE customer_id=? AND undone=0 AND snapshot IS NOT NULL ORDER BY id DESC LIMIT 1').get(c.id);
+    if (latest && latest.id === ev.id) core.undo(ev.id, { staff: 'تلقائي', admin: true });
+    else {
+      core.adjust(c.id, { rewards_available: c.rewards_available + 1, rewards_redeemed: Math.max(0, c.rewards_redeemed - 1), staff: 'تلقائي', note: `رجعت الهدية، بيعة المتجر رقم ${row.id}` });
+      db.prepare('UPDATE events SET undone=1 WHERE id=?').run(ev.id);
+    }
+  }
+  setGift(row, { gift: 'returned', gift_event: row.gift_event, gift_customer: row.gift_customer, discount: row.discount });
+}
+// Only a discount of exactly the gift's value, for a card with a gift waiting, uses a gift. Anything else never touches a card.
+const settleGift = db.transaction((row, discount, m) => {
+  const value = settings.get('rewardValue') || 0;
+  if (row.gift === 'redeemed') {
+    if (discount === null || discount === row.discount) return;
+    returnGift(row);
+  }
+  const done = (gift, more = {}) => setGift(row, { gift, discount, ...more });
+  if (discount === null) return done('unread');
+  if (!value || discount < value) return done('');
+  const c = row.phone ? core.byPhone(row.phone) : null;
+  if (discount > value) return done(c && c.rewards_available ? 'bigger' : '', c && c.rewards_available ? { gift_customer: c.id } : {});
+  if (!row.phone) return done('no_phone');
+  if (!c) return done('no_card');
+  const hand = redeemedByHand(c.id, row.day);
+  if (hand) return done('redeemed', { gift_event: hand.id, gift_customer: c.id });
+  if (!giftBefore(c, row)) return done(c.rewards_available ? 'early' : 'no_ready', { gift_customer: c.id });
+  if (m !== 'live') return done('would', { gift_customer: c.id });
+  const branch = (getState('branches', {}))[row.warehouse] || '';
+  const { eventId } = core.redeem(c.id, { staff: 'تلقائي · POS', note: `هدية ولاء ${value} ₪، بيعة المتجر رقم ${row.id}`, branch });
+  done('redeemed', { gift_event: eventId, gift_customer: c.id });
+});
+
 const settleSale = db.transaction((sale, m) => {
   const s = settings.getAll();
-  const row = { ...sale, mode: m };
+  const { gifted, ...row } = { ...sale, mode: m };
   const c = sale.phone ? core.byPhone(sale.phone) : null;
   if (c) row.customer_id = c.id;
   const finish = status => { put({ ...row, status }); return status; };
   if (sale.wholesale) return finish('wholesale');
   if (sale.amount < (s.minPurchase || 0)) return finish('below');
+  if (sale.gifted && !getState('giftStamp', true)) return finish('gift_sale');
   if (!sale.phone) return finish('no_phone');
   if (!c) return finish('no_card');
   if (stampedByHand(c.id, sale.day)) return finish('already');
@@ -245,14 +336,35 @@ const settleSale = db.transaction((sale, m) => {
 });
 
 const EDITABLE = ['below', 'no_phone', 'no_card', 'would'];
-function takePos(r, w, m) {
+async function takePos(r, w, m) {
   const old = saved('pos', r.id);
+  const key = `${r.amount}|${r.phone}`;
   const sale = { kind: 'pos', id: r.id, warehouse: w, amount: r.amount, phone: r.phone, day: saleDay(r.when) };
-  if (!old) return settleSale(sale, m);
-  // The cashier corrected the number or the amount after we read it.
-  if (EDITABLE.includes(old.status) && old.mode === m && Date.now() - old.seen_at < DAY && (old.amount !== r.amount || (r.phone && old.phone !== r.phone)))
-    return settleSale({ ...sale, day: old.day, seen_at: old.seen_at }, m);
-  return null;
+  if (!old) {
+    const off = await saleDiscount(r.id);
+    return db.transaction(() => {
+      // The gift is settled first, so a sale can't use the gift that its own stamp completes.
+      put({ ...sale, mode: m, status: 'review' });
+      db.prepare("UPDATE store_sales SET sale_time=?, read_key=? WHERE kind='pos' AND id=?").run(saleTime(r.when), key, r.id);
+      settleGift(saved('pos', r.id), off, m);
+      const { gift, gift_customer: who } = saved('pos', r.id);
+      settleSale({ ...sale, gifted: gift === 'redeemed' || gift === 'would' }, m);
+      if (gift === 'no_ready' && core.byId(who).rewards_available) db.prepare("UPDATE store_sales SET gift='early' WHERE kind='pos' AND id=?").run(r.id);
+    })();
+  }
+  if (old.mode !== m || Date.now() - old.seen_at >= DAY) return;
+  // The cashier corrected the number, the amount or the discount after we read it.
+  const changed = old.gift !== null && old.read_key !== key;
+  const retry = old.gift === 'unread' && Date.now() >= giftPause;
+  const off = changed || retry ? await saleDiscount(r.id) : null;
+  db.transaction(() => {
+    if (changed || retry) {
+      db.prepare("UPDATE store_sales SET phone=?, read_key=? WHERE kind='pos' AND id=?").run(r.phone || old.phone, off === null ? old.read_key : key, r.id);
+      if (off !== null) settleGift(saved('pos', r.id), off, m);
+    }
+    if (EDITABLE.includes(old.status) && (old.amount !== r.amount || (r.phone && old.phone !== r.phone)))
+      settleSale({ ...sale, day: old.day, seen_at: old.seen_at, gifted: ['redeemed', 'would'].includes((saved('pos', r.id) || {}).gift) }, m);
+  })();
 }
 
 // ---------- the passes ----------
@@ -270,7 +382,7 @@ async function pollPos(m) {
       rows.push(...more);
     }
     const fresh = [...new Map(rows.map(r => [r.id, r])).values()].sort((a, b) => a.id - b.id);
-    for (const r of fresh) if (r.id > cursors[w.id] || saved('pos', r.id)) takePos(r, w.id, m);
+    for (const r of fresh) if (r.id > cursors[w.id] || saved('pos', r.id)) await takePos(r, w.id, m);
     if (top > cursors[w.id]) { cursors[w.id] = top; setState('cursors', cursors); }
   }
 }
@@ -313,13 +425,13 @@ function takeBack(row) {
 // Stamped sales that were deleted, returned or edited below the minimum. Two passes must agree.
 async function sweep(orders) {
   const since = Date.now() - CHECK_DAYS * DAY;
-  const watch = kind => db.prepare("SELECT * FROM store_sales WHERE kind=? AND status='stamped' AND seen_at>=? ORDER BY id").all(kind, since);
+  const watch = kind => db.prepare("SELECT * FROM store_sales WHERE kind=? AND (status='stamped' OR gift='redeemed') AND seen_at>=? ORDER BY id").all(kind, since);
   const min = settings.get('minPurchase') || 0;
   const gone = [];
   const judge = (row, now, covered) => {
     if (!covered) return;
-    if (now && !(row.kind === 'pos' && now.amount < min)) { if (row.missing) db.prepare('UPDATE store_sales SET missing=0 WHERE kind=? AND id=?').run(row.kind, row.id); return; }
-    gone.push(row);
+    if (now && !(row.kind === 'pos' && row.status === 'stamped' && now.amount < min)) { if (row.missing) db.prepare('UPDATE store_sales SET missing=0 WHERE kind=? AND id=?').run(row.kind, row.id); return; }
+    gone.push({ ...row, vanished: !now });
   };
   for (const w of getState('warehouses', [])) {
     const rows = watch('pos').filter(r => r.warehouse === w.id);
@@ -339,7 +451,10 @@ async function sweep(orders) {
   for (const r of watch('order')) judge(r, ids.get(r.id), r.id > lowOrder);
   if (gone.length > MAX_REVERSALS) throw new LinkError('layout', `${gone.length} فواتير اختفت مرة وحدة من المتجر، فما رجّعنا أي ختم`);
   for (const r of gone) {
-    if (r.missing) takeBack(r);
+    if (r.missing) db.transaction(() => {
+      if (r.status === 'stamped') takeBack(r);
+      if (r.vanished && r.gift === 'redeemed') returnGift(r);
+    })();
     else db.prepare('UPDATE store_sales SET missing=1 WHERE kind=? AND id=?').run(r.kind, r.id);
   }
 }
@@ -349,9 +464,9 @@ function creditJoined(phone) {
   const rows = db.prepare(`SELECT * FROM store_sales WHERE status='no_card' AND phone<>'' AND seen_at>=? ${phone ? 'AND phone=?' : ''} ORDER BY id`)
     .all(...[Date.now() - JOIN_WINDOW, phone].filter(Boolean));
   const m = mode();
-  for (const r of rows) if (r.mode === m && core.byPhone(r.phone)) settleSale(r, m);
+  for (const r of rows) if (r.mode === m && core.byPhone(r.phone)) settleSale({ kind: r.kind, id: r.id, warehouse: r.warehouse, amount: r.amount, phone: r.phone, day: r.day, seen_at: r.seen_at }, m);
 }
-const forgetPhones = () => db.prepare("UPDATE store_sales SET phone='' WHERE status IN ('no_card','below','no_phone','wholesale') AND customer_id IS NULL AND phone<>'' AND seen_at<?").run(Date.now() - JOIN_WINDOW);
+const forgetPhones = () => db.prepare("UPDATE store_sales SET phone='', read_key='' WHERE status IN ('no_card','below','no_phone','wholesale') AND customer_id IS NULL AND phone<>'' AND seen_at<?").run(Date.now() - JOIN_WINDOW);
 core.bus.on('changed', (c, info) => {
   if (info && info.type === 'join' && mode() !== 'off') setImmediate(() => { try { creditJoined(c.phone); } catch (e) { console.warn('[store]', e.message); } });
 });
@@ -465,6 +580,34 @@ const disconnect = () => exclusive(async () => {
   return status();
 });
 
+// ---------- the gift report ----------
+const GIFT_ALERTS = "gift IN ('no_ready','early','bigger','no_card','no_phone') AND gift_seen=0";
+const shopName = id => (getState('warehouses', []).find(w => w.id === id) || {}).name || '';
+function giftRows() {
+  return db.prepare(`SELECT s.id, s.day, s.sale_time AS time, s.warehouse, s.amount, s.discount, c.name AS customer, c.phone
+    FROM store_sales s JOIN events e ON e.id=s.gift_event AND e.undone=0 LEFT JOIN customers c ON c.id=s.gift_customer
+    WHERE s.gift='redeemed' ORDER BY s.day DESC, s.id DESC`).all().map(r => ({ ...r, shop: shopName(r.warehouse) }));
+}
+function gifts() {
+  const rows = giftRows();
+  const months = new Map();
+  for (const r of rows) {
+    const k = `${r.day.slice(0, 7)}|${r.warehouse}`;
+    const o = months.get(k) || { month: r.day.slice(0, 7), shop: r.shop, count: 0, discount: 0, sales: 0 };
+    o.count++; o.discount += r.discount; o.sales = Math.round((o.sales + r.amount) * 100) / 100;
+    months.set(k, o);
+  }
+  return {
+    value: settings.get('rewardValue') || 0, stamp: getState('giftStamp', true), problem: getState('giftProblem', null), months: [...months.values()],
+    recent: rows.slice(0, 50).map(({ phone, ...r }) => r),
+    alerts: db.prepare(`SELECT s.id, s.day, s.sale_time AS time, s.warehouse, s.amount, s.discount, s.gift, c.name AS customer
+      FROM store_sales s LEFT JOIN customers c ON c.id=s.gift_customer WHERE ${GIFT_ALERTS} ORDER BY s.id DESC LIMIT 50`).all().map(r => ({ ...r, shop: shopName(r.warehouse) })),
+  };
+}
+const giftAlerts = () => db.prepare(`SELECT COUNT(*) n FROM store_sales WHERE ${GIFT_ALERTS}`).get().n + (getState('giftProblem', null) ? 1 : 0);
+function setGiftStamp(on) { setState('giftStamp', !!on); core.logEvent(null, 'settings', { note: `ختم على بيعة الهدية: ${on ? 'نعم' : 'لا'}` }); return status(); }
+function giftSeen(id) { db.prepare("UPDATE store_sales SET gift_seen=1 WHERE kind='pos' AND id=?").run(Number(id)); return status(); }
+
 // Can this server open the store's sign-in page at all? Sends no user or password.
 async function reach() {
   const kept = jar;
@@ -490,9 +633,9 @@ function status() {
   for (const r of db.prepare("SELECT status, COUNT(*) n FROM store_sales WHERE status<>'baseline' AND mode=? AND seen_at>=? GROUP BY status").all(mode(), Date.now() - 7 * DAY)) counts[r.status] = r.n;
   return {
     connected: !!c, email: c ? c.email : '', mode: mode(), health: health(), problem: getState('problem', null), lastOk: getState('lastOk', null), lastTry: getState('lastTry', null),
-    warehouses: getState('warehouses', []), branches: getState('branches', {}), counts,
+    warehouses: getState('warehouses', []), branches: getState('branches', {}), counts, gifts: gifts(),
     recent: rows.map(({ phone, ...r }) => ({ ...r, phoneEnd: phone.slice(-3) })),
   };
 }
 
-module.exports = { start, exclusive, runNow, connect, disconnect, reach, setMode, setBranches, status, health, readPos, readOrders, readDelivery, readWarehouses, money, findPhone, cellsOf, totalOf };
+module.exports = { start, exclusive, runNow, connect, disconnect, reach, setMode, setBranches, status, health, giftRows, giftAlerts, setGiftStamp, giftSeen, readPos, readDiscount, readOrders, readDelivery, readWarehouses, money, findPhone, cellsOf, totalOf };

@@ -374,6 +374,7 @@ admin.use(requireRole('admin'), json);
 admin.get('/status', (req, res) => {
   res.json({
     storeLink: storeLink.health(),
+    giftAlerts: storeLink.giftAlerts(),
     publicUrl: config.publicUrl,
     apple: { enabled: config.apple.enabled, passTypeId: config.apple.passTypeId, https: config.publicUrl.startsWith('https://') },
     google: { enabled: config.google.enabled, issuerId: config.google.issuerId, classId: config.google.enabled ? google.classId() : null },
@@ -473,6 +474,14 @@ admin.get('/store-link/reach', limiter(30), wrap(async (req, res) => res.json(aw
 admin.post('/store-link', limiter(10), wrap(async (req, res) => res.json(await storeLink.connect(req.body))));
 admin.put('/store-link/mode', wrap(async (req, res) => res.json(await storeLink.setMode(String((req.body || {}).mode)))));
 admin.put('/store-link/branches', (req, res) => res.json(storeLink.setBranches(req.body)));
+admin.put('/store-link/gift-stamp', (req, res) => res.json(storeLink.setGiftStamp((req.body || {}).on === true)));
+admin.post('/store-link/gifts/:id/seen', (req, res) => res.json(storeLink.giftSeen(req.params.id)));
+admin.get('/gifts.csv', (req, res) => {
+  const esc = v => `"${String(v ?? '').replace(/^[=+\-@\t]/, "'$&").replace(/"/g, '""')}"`;
+  const head = ['رقم البيعة', 'التاريخ', 'الساعة', 'الفرع', 'الزبون', 'الجوال', 'المدفوع بعد الخصم', 'خصم الهدية', 'المصدر'];
+  const rows = storeLink.giftRows().map(r => [r.id, r.day, r.time, r.shop, r.customer, r.phone, r.amount, r.discount, 'نظام الولاء · أختام']);
+  res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="loyalty-gifts.csv"' }).send('﻿' + [head, ...rows].map(r => r.map(esc).join(',')).join('\r\n'));
+});
 admin.delete('/store-link', wrap(async (req, res) => res.json(await storeLink.disconnect())));
 admin.get('/google', (req, res) => res.json(googleSetup.status()));
 admin.post('/google', express.json({ limit: '1mb' }), (req, res) => res.json(googleSetup.save(req.body || {})));

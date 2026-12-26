@@ -46,6 +46,7 @@
     <section data-view="home">
       <h1>الرئيسية</h1>
       <p class="card hidden" id="slAlert" role="alert" style="margin-bottom:18px">⚠ الختم التلقائي من المتجر واقف. افتح <a href="#store">ربط المتجر</a> وشوف السبب، ولحد ما يرجع اختموا من شاشة الكاشير.</p>
+      <p class="card hidden" id="giftAlert" role="alert" style="margin-bottom:18px"></p>
       <div class="tiles" id="tiles"></div>
       <div class="grid2">
         <div class="card">
@@ -212,6 +213,16 @@
           <div class="field"><label for="slPass">كلمة سره بلوحة المتجر</label><input class="input ltr" id="slPass" type="password" autocomplete="new-password" required style="text-align:right"></div>
           <div class="savebar"><button class="btn" disabled>ربط وتجربة</button><button class="btn ghost hidden" type="button" id="slOff">فك الربط</button></div>
         </form>
+      </div>
+      <div class="card" style="margin-top:18px;overflow-x:auto">
+        <div class="chart-head"><h3>هدايا الولاء من البيع</h3><a class="btn sm ghost" href="/api/admin/gifts.csv" download>تنزيل التقرير</a></div>
+        <p class="mut" id="sgHow" style="font-size:13.5px"></p>
+        <label style="display:flex;gap:8px;align-items:center;font-size:14px;margin-bottom:12px"><input type="checkbox" id="sgStamp"> البيعة اللي فيها هدية بتاخد ختم كمان، إذا المبلغ بعد الخصم بيستاهل ختم</label>
+        <p class="err" id="sgProblem" role="alert"></p>
+        <div id="sgAlerts"></div>
+        <table><thead><tr><th>الشهر</th><th>الفرع</th><th>عدد الهدايا</th><th>مجموع الخصم</th><th>المدفوع بعد الخصم</th></tr></thead><tbody id="sgMonths"></tbody></table>
+        <h3 style="margin-top:18px">آخر الهدايا</h3>
+        <table><thead><tr><th>البيعة</th><th>التاريخ</th><th>الفرع</th><th>الزبون</th><th>المدفوع</th><th>الخصم</th></tr></thead><tbody id="sgRows"></tbody></table>
       </div>
       <div class="card" style="margin-top:18px;overflow-x:auto">
         <h3>آخر الفواتير</h3>

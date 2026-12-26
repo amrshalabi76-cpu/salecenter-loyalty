@@ -195,14 +195,14 @@ function undo(eventId, { staff = '', admin = false, branch = '' } = {}) {
 }
 
 // Admin: set counters directly.
-function adjust(customerId, { stamps, rewards_available, staff = 'admin', note = '' }) {
+function adjust(customerId, { stamps, rewards_available, rewards_redeemed, staff = 'admin', note = '' }) {
   const s = settings.getAll();
   return db.transaction(() => {
     const c = byId(customerId);
     if (!c) throw new AppError('الزبون مش موجود', 404);
     const ns = stamps === undefined ? c.stamps : Math.max(0, Math.round(Number(stamps) || 0));
     const nr = rewards_available === undefined ? c.rewards_available : Math.max(0, Math.round(Number(rewards_available) || 0));
-    const v = settle({ stamps: ns, rewards_available: nr, total_stamps: c.total_stamps + Math.max(0, ns - c.stamps), rewards_redeemed: c.rewards_redeemed, last_visit: c.last_visit }, s.stampsRequired);
+    const v = settle({ stamps: ns, rewards_available: nr, total_stamps: c.total_stamps + Math.max(0, ns - c.stamps), rewards_redeemed: rewards_redeemed === undefined ? c.rewards_redeemed : rewards_redeemed, last_visit: c.last_visit }, s.stampsRequired);
     const snap = snapshot(c);
     saveCounters(c.id, v);
     logEvent(c, 'adjust', { delta: v.stamps - c.stamps, staff, note: note || `تعديل يدوي: ${c.stamps}→${v.stamps} أختام، ${c.rewards_available}→${v.rewards_available} هدايا`, snap });
