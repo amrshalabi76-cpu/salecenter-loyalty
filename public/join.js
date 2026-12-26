@@ -10,7 +10,7 @@
     $('#title').textContent = p.programName;
     $('#sub').textContent = `${p.stampsRequired} أختام = ${p.rewardTitle}`;
     $('#perk2').textContent = p.minPurchase > 0 ? `ختم على كل فاتورة بقيمة ${p.minPurchase} ₪ أو أكثر` : 'ختم على كل فاتورة';
-    $('#perk3').textContent = `كمّل ${p.stampsRequired} أختام وخذ ${p.rewardTitle}`;
+    $('#perk3').textContent = `كمّل ${p.stampsRequired} أختام وخذ ${p.rewardTitle}${p.rewardMinPurchase > 0 ? ` على فاتورة ${p.rewardMinPurchase} ₪ أو أكثر` : ''}`;
     $('#terms').textContent = p.terms;
     renderDots($('#dots'), Math.min(p.signupBonus || 0, p.stampsRequired), p.stampsRequired, false);
     if (p.signupBonus > 0) $('#submit').textContent = `احصل على بطاقتي + ${p.signupBonus === 1 ? 'ختم هدية' : p.signupBonus + ' أختام هدية'}`;

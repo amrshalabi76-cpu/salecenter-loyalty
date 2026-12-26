@@ -142,7 +142,7 @@
     const remaining = cfg.stampsRequired - c.stamps;
     st.classList.toggle('ready', ready);
     st.textContent = ready
-      ? `🎁 عنده ${c.rewards_available > 1 ? c.rewards_available + ' هدايا جاهزة' : 'هدية جاهزة'}: ${cfg.rewardTitle}`
+      ? `🎁 عنده ${c.rewards_available > 1 ? c.rewards_available + ' هدايا جاهزة' : 'هدية جاهزة'}: ${cfg.rewardTitle}${cfg.rewardMinPurchase > 0 ? ` (على فاتورة ${cfg.rewardMinPurchase} ₪ أو أكثر قبل الخصم)` : ''}`
       : `${c.stamps} من ${cfg.stampsRequired} · باقي ${remaining} للهدية`;
     const rb = $('#redeemBtn');
     rb.classList.toggle('hidden', !ready);

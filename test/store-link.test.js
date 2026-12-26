@@ -274,6 +274,27 @@ test('gift: redeemed by hand for the same sale is not taken twice', async () => 
   assert.equal(gift(730), 'redeemed'); assert.deepEqual(card(a), [0, 1, 1]);
 });
 
+test('gift: under the minimum before the discount it is used up and listed for a look', async () => {
+  const a = full(), b = full(), before = link.giftAlerts();
+  sale(735, a.phone, 100, 1, { off: 100 }); sale(736, b.phone, 99, 1, { off: 100 });
+  await link.runNow();
+  assert.deepEqual([card(a), card(b)], [[0, 0, 1], [0, 0, 1]]);
+  assert.equal(link.giftAlerts(), before + 1);
+  assert.equal(link.status().gifts.alerts.find(x => x.id === 736).gift, 'low');
+  store.sales[1].find(s => s.id === 736).amount = 120;
+  await link.runNow();
+  assert.equal(link.giftAlerts(), before); assert.deepEqual(card(b), [0, 0, 1]);
+});
+
+test('the gift minimum is written for customers, also in a description saved earlier', async () => {
+  settings.update({ rewardDescription: 'خصم 100₪ على أي فاتورة بعد ما تكمّل 6 أختام.' });
+  assert.equal(settings.addGiftMinimum(), true); assert.equal(settings.addGiftMinimum(), false);
+  const p = (await request(app).get('/api/program').expect(200)).body;
+  assert.equal(p.rewardDescription, 'خصم 100₪ على أي فاتورة بقيمة 200 ₪ أو أكثر (قبل الخصم) بعد ما تكمّل 6 أختام.');
+  assert.match(p.terms, /الهدية بتنفع على فاتورة بقيمة 200 ₪/);
+  assert.match((await request(app).get('/').expect(200)).text, /على أي فاتورة بقيمة 200/);
+});
+
 test('gift: a deleted sale gives back the gift and the stamp, also after later activity', async () => {
   const a = full(), b = full();
   sale(740, a.phone, 250, 1, { off: 100 }); sale(741, b.phone, 150, 1, { off: 100 }); sale(742, '', 5);

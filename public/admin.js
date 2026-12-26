@@ -36,7 +36,7 @@
 
   // ---------- forms ----------
   const FORM_KEYS = {
-    rewardForm: ['rewardTitle', 'rewardValue', 'stampsRequired', 'rewardDescription', 'minPurchase', 'stampsPerVisit', 'maxStampsPerDay', 'signupBonus', 'undoMinutes'],
+    rewardForm: ['rewardTitle', 'rewardValue', 'stampsRequired', 'rewardDescription', 'rewardMinPurchase', 'minPurchase', 'stampsPerVisit', 'maxStampsPerDay', 'signupBonus', 'undoMinutes'],
     msgForm: ['nearbyMessage', 'rewardReadyMessage', 'terms'],
     storeForm: ['storeName', 'programName', 'phone', 'whatsapp', 'website', 'instagram', 'address'],
   };
@@ -508,11 +508,11 @@
   };
   const SL_MODE = { off: 'مطفي', test: 'وضع التجربة: بيقرأ الفواتير وما بيعطي أختام', live: 'شغّال: الأختام بتنزل للزبائن' };
   const SG_WHY = {
-    no_ready: 'الزبون ما عنده هدية جاهزة', early: 'البيعة نفسها كمّلت الأختام. الهدية من البيعة اللي بعدها', bigger: 'الخصم أكبر من الهدية، والزبون عنده هدية جاهزة ما انحسبت',
+    low: 'الهدية انحسبت، بس الفاتورة قبل الخصم أقل من حد الهدية', no_ready: 'الزبون ما عنده هدية جاهزة', early: 'البيعة نفسها كمّلت الأختام. الهدية من البيعة اللي بعدها', bigger: 'الخصم أكبر من الهدية، والزبون عنده هدية جاهزة ما انحسبت',
     no_card: 'رقم الجوال ما عنده بطاقة ولاء', no_phone: 'ما انكتب رقم جوال',
   };
   function renderGifts(g) {
-    $('#sgHow').textContent = `الكاشير بيكتب ${g.value} بخانة «خصم خاص» مع رقم الجوال، والهدية بتتسجّل مستلمة لحالها. أي خصم بنفس القيمة وما في هدية جاهزة بيطلع هون للمراجعة، وما بيلمس البطاقة.`;
+    $('#sgHow').textContent = `الكاشير بيكتب ${g.value} بخانة «خصم خاص» مع رقم الجوال${g.min ? `، على فاتورة ${g.min} ₪ أو أكثر قبل الخصم` : ''}، والهدية بتتسجّل مستلمة لحالها. أي خصم بنفس القيمة وما في هدية جاهزة بيطلع هون للمراجعة، وما بيلمس البطاقة.`;
     $('#sgStamp').checked = g.stamp;
     $('#sgProblem').textContent = g.problem ? `⚠ الهدايا ما عم تنقرأ: ${g.problem.message}. الأختام ماشية عادي.` : '';
     $('#sgAlerts').innerHTML = g.alerts.length ? `<h3>⚠ بدها مراجعة</h3><table><tbody>${g.alerts.map(a => `<tr><td class="num">${a.id}</td><td class="mut">${esc(a.day)} ${esc(a.time)}</td><td>${esc(a.shop)}</td><td>${esc(a.customer || '—')}</td><td class="num">خصم ${a.discount} ₪</td><td>${esc(SG_WHY[a.gift] || a.gift)}</td><td><button class="btn sm ghost" type="button" data-seen="${a.id}">راجعتها</button></td></tr>`).join('')}</tbody></table>` : '';

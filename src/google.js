@@ -52,7 +52,7 @@ function classBody(s = settings.getAll()) {
     rewardsTier: s.rewardTitle,
     localizedRewardsTier: L(s.rewardTitle),
     textModulesData: [
-      { id: 'how', header: 'كيف بتشتغل البطاقة', body: `اعرض الكود للكاشير مع كل شراء. ${s.stampsRequired} أختام = ${s.rewardTitle}.` },
+      { id: 'how', header: 'كيف بتشتغل البطاقة', body: `اعرض الكود للكاشير مع كل شراء. ${s.stampsRequired} أختام = ${s.rewardTitle} ${settings.giftOn(s)}.` },
       { id: 'terms', header: 'الشروط', body: settings.fill(s.terms, s, null) || ' ' },
     ],
   };

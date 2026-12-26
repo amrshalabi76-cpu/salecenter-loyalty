@@ -203,7 +203,7 @@ app.get('/api/program', (req, res) => {
   res.json({
     programName: s.programName, storeName: s.storeName, stampsRequired: s.stampsRequired,
     rewardTitle: s.rewardTitle, rewardDescription: settings.fill(s.rewardDescription, s, null),
-    signupBonus: s.signupBonus, minPurchase: s.minPurchase, terms: settings.fill(s.terms, s, null),
+    signupBonus: s.signupBonus, minPurchase: s.minPurchase, rewardMinPurchase: s.rewardMinPurchase, terms: settings.fill(s.terms, s, null),
     joinUrl: `${config.publicUrl}/join`,
   });
 });
@@ -329,7 +329,7 @@ staff.use(requireRole('cashier', 'admin'), json);
 
 staff.get('/config', (req, res) => {
   const s = settings.getAll();
-  res.json({ stampsRequired: s.stampsRequired, rewardTitle: s.rewardTitle, minPurchase: s.minPurchase, undoMinutes: s.undoMinutes, staff: req.staff.name, role: req.staff.role, branch: req.staff.branch, branchName: settings.branchName(req.staff.branch, s) || (req.staff.role === 'admin' ? 'الإدارة' : '') });
+  res.json({ stampsRequired: s.stampsRequired, rewardTitle: s.rewardTitle, minPurchase: s.minPurchase, rewardMinPurchase: s.rewardMinPurchase, undoMinutes: s.undoMinutes, staff: req.staff.name, role: req.staff.role, branch: req.staff.branch, branchName: settings.branchName(req.staff.branch, s) || (req.staff.role === 'admin' ? 'الإدارة' : '') });
 });
 staff.get('/lookup', (req, res) => {
   const q = String(req.query.q || '');
@@ -389,7 +389,7 @@ admin.put('/settings', wrap(async (req, res) => {
   if (next.stampsRequired !== before.stampsRequired) core.resettleAll();
   if (next.publicUrl !== before.publicUrl) config.publicUrl = next.publicUrl || (process.env.PUBLIC_URL || config.publicUrl).replace(/\/+$/, '');
   core.logEvent(null, 'settings', { staff: req.staff.name, note: Object.keys(req.body || {}).filter(k => k !== 'cashierPin').join(', ') });
-  const walletKeys = ['programName', 'storeName', 'stampsRequired', 'rewardTitle', 'rewardDescription', 'nearbyMessage', 'rewardReadyMessage', 'promoText', 'terms', 'phone', 'whatsapp', 'website', 'instagram', 'address', 'branches', 'minPurchase', 'publicUrl'];
+  const walletKeys = ['programName', 'storeName', 'stampsRequired', 'rewardTitle', 'rewardDescription', 'nearbyMessage', 'rewardReadyMessage', 'promoText', 'terms', 'phone', 'whatsapp', 'website', 'instagram', 'address', 'branches', 'minPurchase', 'rewardMinPurchase', 'publicUrl'];
   const changed = walletKeys.some(k => JSON.stringify(before[k]) !== JSON.stringify(next[k]));
   const walletResult = changed ? await wallet.refreshAll() : null;
   res.json({ settings: settings.publicView(next), walletRefreshed: changed, walletResult });
@@ -478,8 +478,8 @@ admin.put('/store-link/gift-stamp', (req, res) => res.json(storeLink.setGiftStam
 admin.post('/store-link/gifts/:id/seen', (req, res) => res.json(storeLink.giftSeen(req.params.id)));
 admin.get('/gifts.csv', (req, res) => {
   const esc = v => `"${String(v ?? '').replace(/^[=+\-@\t]/, "'$&").replace(/"/g, '""')}"`;
-  const head = ['رقم البيعة', 'التاريخ', 'الساعة', 'الفرع', 'الزبون', 'الجوال', 'المدفوع بعد الخصم', 'خصم الهدية', 'المصدر'];
-  const rows = storeLink.giftRows().map(r => [r.id, r.day, r.time, r.shop, r.customer, r.phone, r.amount, r.discount, 'نظام الولاء · أختام']);
+  const head = ['رقم البيعة', 'التاريخ', 'الساعة', 'الفرع', 'الزبون', 'الجوال', 'المدفوع بعد الخصم', 'خصم الهدية', 'المصدر', 'ملاحظة'];
+  const rows = storeLink.giftRows().map(r => [r.id, r.day, r.time, r.shop, r.customer, r.phone, r.amount, r.discount, 'نظام الولاء · أختام', r.low ? 'أقل من حد الهدية' : '']);
   res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="loyalty-gifts.csv"' }).send('﻿' + [head, ...rows].map(r => r.map(esc).join(',')).join('\r\n'));
 });
 admin.delete('/store-link', wrap(async (req, res) => res.json(await storeLink.disconnect())));
@@ -502,6 +502,7 @@ app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
 module.exports = app;
 
 if (require.main === module) {
+  settings.addGiftMinimum();
   hosted.enqueueAll(); // cards whose design changed in this version, and anything left over; unchanged ones are skipped
   storeLink.start();
   app.listen(config.port, () => {

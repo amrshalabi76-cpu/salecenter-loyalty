@@ -53,7 +53,7 @@ CREATE TABLE IF NOT EXISTS store_link_state (key TEXT PRIMARY KEY, value TEXT NO
 // | unread (invoice not opened yet) | to look at: no_ready, early, bigger, no_card, no_phone
 {
   const have = new Set(db.pragma('table_info(store_sales)').map(c => c.name));
-  for (const [name, type] of Object.entries({ gift: 'TEXT', gift_event: 'INTEGER', gift_customer: 'INTEGER', gift_seen: 'INTEGER NOT NULL DEFAULT 0', discount: 'REAL', read_key: "TEXT NOT NULL DEFAULT ''", sale_time: "TEXT NOT NULL DEFAULT ''" }))
+  for (const [name, type] of Object.entries({ gift: 'TEXT', gift_event: 'INTEGER', gift_customer: 'INTEGER', gift_seen: 'INTEGER NOT NULL DEFAULT 0', gift_low: 'INTEGER NOT NULL DEFAULT 0', discount: 'REAL', read_key: "TEXT NOT NULL DEFAULT ''", sale_time: "TEXT NOT NULL DEFAULT ''" }))
     if (!have.has(name)) db.exec(`ALTER TABLE store_sales ADD COLUMN ${name} ${type}`);
 }
 
@@ -254,8 +254,8 @@ function stampedByHand(customerId, day) {
 // ---------- gifts ----------
 const localMinute = t => new Date(t).toLocaleString('sv-SE', { timeZone: TZ }).slice(0, 16);
 const saleTime = text => (/(\d{1,2}:\d{2})/.exec(text || '') || ['', ''])[1].padStart(5, '0');
-const setGift = (row, v) => db.prepare('UPDATE store_sales SET gift=@gift, gift_event=@gift_event, gift_customer=@gift_customer, discount=@discount, gift_seen=0 WHERE kind=@kind AND id=@id')
-  .run({ gift_event: null, gift_customer: null, ...v, kind: row.kind, id: row.id });
+const setGift = (row, v) => db.prepare('UPDATE store_sales SET gift=@gift, gift_event=@gift_event, gift_customer=@gift_customer, discount=@discount, gift_low=@gift_low, gift_seen=0 WHERE kind=@kind AND id=@id')
+  .run({ gift_event: null, gift_customer: null, gift_low: 0, ...v, kind: row.kind, id: row.id });
 
 // The gift counts from the sale after the one that filled the card.
 function giftBefore(c, row) {
@@ -289,8 +289,11 @@ function returnGift(row) {
 // Only a discount of exactly the gift's value, for a card with a gift waiting, uses a gift. Anything else never touches a card.
 const settleGift = db.transaction((row, discount, m) => {
   const value = settings.get('rewardValue') || 0;
+  // The customer did get the money off, so a gift used on a small sale is still used; it is only listed for a look.
+  const gift_low = row.amount + (discount || 0) < (settings.get('rewardMinPurchase') || 0) ? 1 : 0;
   if (row.gift === 'redeemed') {
-    if (discount === null || discount === row.discount) return;
+    if (discount === null) return;
+    if (discount === row.discount) { if (gift_low !== row.gift_low) db.prepare('UPDATE store_sales SET gift_low=?, gift_seen=0 WHERE kind=? AND id=?').run(gift_low, row.kind, row.id); return; }
     returnGift(row);
   }
   const done = (gift, more = {}) => setGift(row, { gift, discount, ...more });
@@ -301,12 +304,12 @@ const settleGift = db.transaction((row, discount, m) => {
   if (!row.phone) return done('no_phone');
   if (!c) return done('no_card');
   const hand = redeemedByHand(c.id, row.day);
-  if (hand) return done('redeemed', { gift_event: hand.id, gift_customer: c.id });
+  if (hand) return done('redeemed', { gift_event: hand.id, gift_customer: c.id, gift_low });
   if (!giftBefore(c, row)) return done(c.rewards_available ? 'early' : 'no_ready', { gift_customer: c.id });
   if (m !== 'live') return done('would', { gift_customer: c.id });
   const branch = (getState('branches', {}))[row.warehouse] || '';
   const { eventId } = core.redeem(c.id, { staff: 'تلقائي · POS', note: `هدية ولاء ${value} ₪، بيعة المتجر رقم ${row.id}`, branch });
-  done('redeemed', { gift_event: eventId, gift_customer: c.id });
+  done('redeemed', { gift_event: eventId, gift_customer: c.id, gift_low });
 });
 
 const settleSale = db.transaction((sale, m) => {
@@ -359,7 +362,7 @@ async function takePos(r, w, m) {
   const off = changed || retry ? await saleDiscount(r.id) : null;
   db.transaction(() => {
     if (changed || retry) {
-      db.prepare("UPDATE store_sales SET phone=?, read_key=? WHERE kind='pos' AND id=?").run(r.phone || old.phone, off === null ? old.read_key : key, r.id);
+      db.prepare("UPDATE store_sales SET amount=?, phone=?, read_key=? WHERE kind='pos' AND id=?").run(r.amount, r.phone || old.phone, off === null ? old.read_key : key, r.id);
       if (off !== null) settleGift(saved('pos', r.id), off, m);
     }
     if (EDITABLE.includes(old.status) && (old.amount !== r.amount || (r.phone && old.phone !== r.phone)))
@@ -581,10 +584,10 @@ const disconnect = () => exclusive(async () => {
 });
 
 // ---------- the gift report ----------
-const GIFT_ALERTS = "gift IN ('no_ready','early','bigger','no_card','no_phone') AND gift_seen=0";
+const GIFT_ALERTS = "(gift IN ('no_ready','early','bigger','no_card','no_phone') OR (gift='redeemed' AND gift_low=1)) AND gift_seen=0";
 const shopName = id => (getState('warehouses', []).find(w => w.id === id) || {}).name || '';
 function giftRows() {
-  return db.prepare(`SELECT s.id, s.day, s.sale_time AS time, s.warehouse, s.amount, s.discount, c.name AS customer, c.phone
+  return db.prepare(`SELECT s.id, s.day, s.sale_time AS time, s.warehouse, s.amount, s.discount, s.gift_low AS low, c.name AS customer, c.phone
     FROM store_sales s JOIN events e ON e.id=s.gift_event AND e.undone=0 LEFT JOIN customers c ON c.id=s.gift_customer
     WHERE s.gift='redeemed' ORDER BY s.day DESC, s.id DESC`).all().map(r => ({ ...r, shop: shopName(r.warehouse) }));
 }
@@ -598,9 +601,9 @@ function gifts() {
     months.set(k, o);
   }
   return {
-    value: settings.get('rewardValue') || 0, stamp: getState('giftStamp', true), problem: getState('giftProblem', null), months: [...months.values()],
+    value: settings.get('rewardValue') || 0, min: settings.get('rewardMinPurchase') || 0, stamp: getState('giftStamp', true), problem: getState('giftProblem', null), months: [...months.values()],
     recent: rows.slice(0, 50).map(({ phone, ...r }) => r),
-    alerts: db.prepare(`SELECT s.id, s.day, s.sale_time AS time, s.warehouse, s.amount, s.discount, s.gift, c.name AS customer
+    alerts: db.prepare(`SELECT s.id, s.day, s.sale_time AS time, s.warehouse, s.amount, s.discount, CASE WHEN s.gift='redeemed' THEN 'low' ELSE s.gift END AS gift, c.name AS customer
       FROM store_sales s LEFT JOIN customers c ON c.id=s.gift_customer WHERE ${GIFT_ALERTS} ORDER BY s.id DESC LIMIT 50`).all().map(r => ({ ...r, shop: shopName(r.warehouse) })),
   };
 }

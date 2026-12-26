@@ -11,10 +11,11 @@ const DEFAULTS = {
   stampsRequired: 6,
   rewardTitle: 'خصم 50 ₪',
   rewardValue: 50,
-  rewardDescription: 'خصم 50 ₪ على أي فاتورة بعد ما تكمّل 6 أختام.',
+  rewardDescription: 'خصم 50 ₪ {giftOn} بعد ما تكمّل 6 أختام.',
 
   // Earning rules
   minPurchase: 100,             // minimum invoice (₪) for one stamp, 0 = any purchase
+  rewardMinPurchase: 200,       // minimum invoice (₪, before the discount) to use the gift on, 0 = any purchase
   stampsPerVisit: 1,
   maxStampsPerDay: 1,           // anti-abuse: how many stamps one customer can get per day (0 = no limit)
   signupBonus: 1,               // stamps given on joining
@@ -74,6 +75,7 @@ function update(patch) {
     switch (k) {
       case 'stampsRequired': next[k] = Math.round(num(v, 2, 12, cur[k])); break;
       case 'rewardValue': next[k] = num(v, 0, 100000, cur[k]); break;
+      case 'rewardMinPurchase':
       case 'minPurchase': next[k] = num(v, 0, 100000, cur[k]); break;
       case 'stampsPerVisit': next[k] = Math.round(num(v, 1, 5, cur[k])); break;
       case 'maxStampsPerDay': next[k] = Math.round(num(v, 0, 20, cur[k])); break;
@@ -138,6 +140,17 @@ function checkPin(pin) {
   return crypto.timingSafeEqual(test, Buffer.from(h, 'hex'));
 }
 
+// Which invoices the gift can be used on, in the customer's words.
+const giftOn = s => (s.rewardMinPurchase > 0 ? `على أي فاتورة بقيمة ${s.rewardMinPurchase} ₪ أو أكثر (قبل الخصم)` : 'على أي فاتورة');
+// Descriptions saved before the gift had a minimum said «any invoice». Runs once; true when a text changed.
+function addGiftMinimum() {
+  if (db.prepare("SELECT 1 FROM settings WHERE key='giftMinimumAdded'").get()) return false;
+  const old = get('rewardDescription');
+  db.prepare("INSERT INTO settings(key, value) VALUES ('giftMinimumAdded', 'true')").run();
+  update({ rewardDescription: old.replace('على أي فاتورة', '{giftOn}') });
+  return true;
+}
+
 // Fill {placeholders} for a customer.
 function fill(template, s, c, extra = {}) {
   const required = s.stampsRequired;
@@ -151,7 +164,9 @@ function fill(template, s, c, extra = {}) {
     minPurchase: s.minPurchase,
     rewards: c ? c.rewards_available : 0,
     branch: extra.branch || s.storeName,
-    rule: s.minPurchase > 0 ? `ختم واحد لكل فاتورة بقيمة ${s.minPurchase} ₪ أو أكثر.` : 'ختم واحد لكل فاتورة.',
+    giftOn: giftOn(s),
+    rule: (s.minPurchase > 0 ? `ختم واحد لكل فاتورة بقيمة ${s.minPurchase} ₪ أو أكثر.` : 'ختم واحد لكل فاتورة.')
+      + (s.rewardMinPurchase > 0 ? ` الهدية بتنفع على فاتورة بقيمة ${s.rewardMinPurchase} ₪ أو أكثر قبل الخصم، من البيعة اللي بعد اكتمال الأختام.` : ''),
   };
   return String(template || '').replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
 }
@@ -166,4 +181,4 @@ function publicView(s = getAll()) {
 const geoBranches = (s = getAll()) => (s.branches || []).filter(b => Number.isFinite(b.lat) && Number.isFinite(b.lng));
 const branchName = (id, s = getAll()) => { const b = (s.branches || []).find(x => x.id === id); return b ? b.name : (id ? id : ''); };
 
-module.exports = { geoBranches, branchName, DEFAULTS, getAll, get, update, checkPin, fill, publicView };
+module.exports = { geoBranches, branchName, DEFAULTS, getAll, get, update, checkPin, giftOn, addGiftMinimum, fill, publicView };

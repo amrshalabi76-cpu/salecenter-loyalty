@@ -24,7 +24,7 @@ function render() {
     reward: s.rewardTitle,
     step1: `اكتب اسمك ورقم جوالك، وبتوصلك البطاقة فوراً${s.signupBonus > 0 ? ` ومعها ${stamps(s.signupBonus)} هدية` : ''}.`,
     step2: `اعرض البطاقة للكاشير. ${invoice} بتعطيك ختم.`,
-    step3: `كمّل ${need}، وهديتك ${s.rewardTitle}.`,
+    step3: `كمّل ${need}، وهديتك ${s.rewardTitle} ${settings.giftOn(s)}.`,
     where: branches.length > 1 ? `نفس البطاقة بتشتغل بكل فروع سيل سنتر بجنين: ${branches.join('، ')}.` : 'بمحل سيل سنتر بجنين.',
     terms: settings.fill(s.terms, s, null),
   };

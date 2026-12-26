@@ -74,7 +74,7 @@ function passBody(c, s = settings.getAll()) {
     backFields: [
       field('الحالة', ready ? `🎁 هدايا جاهزة: ${c.rewards_available}` : remaining === 1 ? 'باقيلك ختم واحد للهدية' : `باقيلك ${remaining} أختام للهدية`),
       field('آخر العروض', settings.fill(s.promoText, s, c)),
-      field('كيف بتشتغل البطاقة', `اعرض الكود للكاشير مع كل شراء. ${s.stampsRequired} أختام = ${s.rewardTitle}.`),
+      field('كيف بتشتغل البطاقة', `اعرض الكود للكاشير مع كل شراء. ${s.stampsRequired} أختام = ${s.rewardTitle} ${settings.giftOn(s)}.`),
       field('قيّم زيارتك', `${cardUrl}#rate`),
       field('بطاقتك على الويب', cardUrl),
       field('تواصل معنا', contact),

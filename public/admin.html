@@ -80,10 +80,11 @@
           <h3>الهدية</h3>
           <div class="field"><label for="rewardTitle">اسم الهدية (بيظهر على البطاقة)</label><input class="input" id="rewardTitle" name="rewardTitle" maxlength="60" required><small>مثلاً: خصم 50 ₪، جرابات هدية، شنطة رياضية</small></div>
           <div class="row2">
-            <div class="field"><label for="rewardValue">قيمة الهدية ₪</label><input class="input ltr num" id="rewardValue" name="rewardValue" type="number" min="0" step="1"><small>للتقارير فقط</small></div>
+            <div class="field"><label for="rewardValue">قيمة الهدية ₪</label><input class="input ltr num" id="rewardValue" name="rewardValue" type="number" min="0" step="1"><small>المبلغ اللي الكاشير بيكتبه بخانة «خصم خاص»</small></div>
             <div class="field"><label for="stampsRequired">عدد الأختام للهدية</label><input class="input ltr num" id="stampsRequired" name="stampsRequired" type="number" min="2" max="12" required></div>
           </div>
-          <div class="field"><label for="rewardDescription">وصف الهدية</label><textarea class="input" id="rewardDescription" name="rewardDescription" maxlength="1000"></textarea></div>
+          <div class="field"><label for="rewardMinPurchase">أقل قيمة فاتورة لاستعمال الهدية ₪ (قبل الخصم)</label><input class="input ltr num" id="rewardMinPurchase" name="rewardMinPurchase" type="number" min="0"><small>0 = أي شراء</small></div>
+          <div class="field"><label for="rewardDescription">وصف الهدية</label><textarea class="input" id="rewardDescription" name="rewardDescription" maxlength="1000"></textarea><small><code>{giftOn}</code> بتنكتب لحالها «على أي فاتورة بقيمة …» حسب الحد فوق</small></div>
 
           <h3 style="margin-top:8px">قواعد الأختام</h3>
           <div class="row2">
