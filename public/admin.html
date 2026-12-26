@@ -30,6 +30,7 @@
       <button data-tab="messages">الرسائل والعروض</button>
       <button data-tab="customers">الزبائن</button>
       <button data-tab="branches">الفروع والموقع</button>
+      <button data-tab="friends">جيب صاحبك</button>
       <button data-tab="ratings">التقييمات</button>
       <button data-tab="log">السجل</button>
       <button data-tab="store">ربط المتجر</button>
@@ -94,6 +95,12 @@
           <div class="row2">
             <div class="field"><label for="maxStampsPerDay">أقصى أختام للزبون باليوم</label><input class="input ltr num" id="maxStampsPerDay" name="maxStampsPerDay" type="number" min="0" max="20"><small>0 = بدون حد</small></div>
             <div class="field"><label for="signupBonus">أختام هدية عند التسجيل</label><input class="input ltr num" id="signupBonus" name="signupBonus" type="number" min="0" max="5"></div>
+          </div>
+          <h3 style="margin-top:8px">جيب صاحبك</h3>
+          <div class="field"><label for="referralOn">زر «ابعت لصاحبك» ببطاقة الزبون</label><select class="input" id="referralOn" name="referralOn"><option value="true">شغّال</option><option value="false">مطفي</option></select></div>
+          <div class="row2">
+            <div class="field"><label for="referralMinPurchase">أقل قيمة لأول فاتورة للصاحب ₪</label><input class="input ltr num" id="referralMinPurchase" name="referralMinPurchase" type="number" min="0"><small>0 = أي شراء</small></div>
+            <div class="field"><label for="referralMaxPerMonth">أكثر عدد أصحاب بالشهر</label><input class="input ltr num" id="referralMaxPerMonth" name="referralMaxPerMonth" type="number" min="0"><small>0 = بدون حد</small></div>
           </div>
           <div class="field"><label for="undoMinutes">الكاشير بيقدر يتراجع خلال (دقيقة)</label><input class="input ltr num" id="undoMinutes" name="undoMinutes" type="number" min="0" max="1440"></div>
           <div class="savebar"><button class="btn">حفظ وتحديث البطاقات</button><span class="mut" id="rewardSaved"></span></div>
@@ -177,13 +184,22 @@
       <div id="rList" class="r-list" style="margin-top:10px"></div>
     </section>
 
+    <!-- FRIENDS -->
+    <section data-view="friends" class="hidden">
+      <h1>جيب صاحبك</h1>
+      <p class="mut lead" id="frHow"></p>
+      <div class="tiles" id="frTiles"></div>
+      <div class="card" style="overflow-x:auto"><h3>مين جاب أكثر</h3><table><thead><tr><th>الزبون</th><th>الجوال</th><th>أصحاب سجّلوا</th><th>منهم اشتروا</th></tr></thead><tbody id="frTop"></tbody></table></div>
+      <div class="card" style="margin-top:18px;overflow-x:auto"><h3>مين جاب مين</h3><table><thead><tr><th>الصاحب الجديد</th><th>الجوال</th><th>مين جابه</th><th>سجّل</th><th>أول فاتورة</th><th>النتيجة</th></tr></thead><tbody id="frRows"></tbody></table></div>
+    </section>
+
     <!-- LOG -->
     <section data-view="log" class="hidden">
       <h1>السجل</h1>
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">
       <select class="input" id="logBranch" style="max-width:220px"><option value="">كل الفروع</option></select>
       <select class="input" id="logType" style="max-width:240px">
-        <option value="">كل العمليات</option><option value="stamp">أختام</option><option value="redeem">هدايا مستلمة</option><option value="join">تسجيل</option><option value="adjust">تعديلات</option><option value="unstamp">تراجعات</option><option value="promo">عروض</option><option value="settings">إعدادات</option>
+        <option value="">كل العمليات</option><option value="stamp">أختام</option><option value="redeem">هدايا مستلمة</option><option value="join">تسجيل</option><option value="referral">جيب صاحبك</option><option value="adjust">تعديلات</option><option value="unstamp">تراجعات</option><option value="promo">عروض</option><option value="settings">إعدادات</option>
       </select></div>
       <div class="card" style="padding:6px 12px;overflow-x:auto">
         <table><thead><tr><th>الوقت</th><th>العملية</th><th>الفرع</th><th>الزبون</th><th>الفاتورة</th><th>الموظف</th><th>ملاحظة</th></tr></thead><tbody id="logRows"></tbody></table>

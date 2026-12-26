@@ -57,5 +57,6 @@ window.fmtDay = iso => iso ? new Date(iso).toLocaleDateString('ar-PS-u-nu-latn',
 
 window.EVENT_LABEL = {
   join: 'سجّل', stamp: 'ختم', unstamp: 'تراجع عن ختم', redeem: 'استلم الهدية', unredeem: 'تراجع عن هدية',
+  referral: 'ختم جيب صاحبك', unreferral: 'رجوع ختم جيب صاحبك',
   adjust: 'تعديل يدوي', unadjust: 'تراجع عن تعديل', promo: 'عرض جديد', settings: 'تعديل الإعدادات', delete: 'حذف زبون',
 };

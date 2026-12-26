@@ -28,6 +28,7 @@ const adminPassword = require('./admin-password');
 const ratings = require('./ratings');
 const webpush = require('./webpush');
 const storeLink = require('./store-link');
+const referrals = require('./referrals');
 const home = require('./home');
 appleSetup.setOnChange(() => apple.close());
 googleSetup.setOnChange(() => { google.resetClient(); google.syncClass().catch(e => console.warn('[google] class sync failed', e.message)); });
@@ -66,6 +67,7 @@ const versioned = html => html.replace(/(\/static\/([\w.-]+\.(?:js|css)))(?:\?v=
   }
   return assetVersion.get(file) ? `${url}?v=${assetVersion.get(file)}` : m;
 });
+const escHtml = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const page = f => {
   const html = versioned(fs.readFileSync(path.join(PUB, f), 'utf8'));
   return (req, res) => res.set('Cache-Control', 'no-cache').type('html').send(html);
@@ -123,7 +125,7 @@ const json = express.json({ limit: '200kb' });
 
 // Customers' cards, their images and passes, and the API stay out of search engines.
 // robots.txt must not block these paths: a crawler has to be able to read this header to obey it.
-app.use(['/c', '/api', '/wallet'], (req, res, next) => { res.set('X-Robots-Tag', 'noindex, nofollow'); next(); });
+app.use(['/c', '/j', '/api', '/wallet'], (req, res, next) => { res.set('X-Robots-Tag', 'noindex, nofollow'); next(); });
 
 // ---------- static ----------
 // Loyalty banners shown on the store (salecenter.ps), so other sites may load them.
@@ -163,8 +165,22 @@ app.get('/', (req, res) => res.set('Cache-Control', 'no-cache').type('html').sen
 app.get('/robots.txt', (req, res) => res.type('text/plain').send(home.robots()));
 app.get('/sitemap.xml', (req, res) => res.type('application/xml').send(home.sitemap()));
 app.get('/join', page('join.html'));
+// A customer's «ابعت لصاحبك» link: the sign-up page, with a WhatsApp preview that says who sent it.
+const JOIN_HTML = versioned(fs.readFileSync(path.join(PUB, 'join.html'), 'utf8'));
+app.get('/j/:code', limiter(300), (req, res) => {
+  const inv = referrals.invite(req.params.code);
+  if (!inv) return res.redirect('/join');
+  const og = { title: `بطاقة سيل سنتر إلك من ${inv.name}`, description: 'سجّل من هون: ختم إلك وختم إله. ببلاش وبدون تطبيق.', image: `${config.publicUrl}/assets/friend.png`, url: `${config.publicUrl}/j/${req.params.code}`, type: 'website' };
+  const tags = Object.entries(og).map(([k, v]) => `<meta property="og:${k}" content="${escHtml(v)}">`).join('\n');
+  res.set('Cache-Control', 'no-cache').type('html').send(JOIN_HTML.replace(/<link rel="canonical"[^>]*>/, () => tags));
+});
+app.get('/api/invite/:code', limiter(300), (req, res) => {
+  const inv = referrals.invite(req.params.code);
+  if (!inv) return res.status(404).json({ error: 'الرابط مش شغّال' });
+  res.set('Cache-Control', 'no-store').json(inv);
+});
 // Card page: link a per-customer manifest so "Add to Home Screen" opens this customer's card.
-const CARD_HTML = require('fs').readFileSync(path.join(PUB, 'card.html'), 'utf8');
+const CARD_HTML = versioned(fs.readFileSync(path.join(PUB, 'card.html'), 'utf8'));
 app.get('/c/:token', (req, res) => {
   const t = String(req.params.token);
   if (!/^[A-Za-z0-9_-]{10,60}$/.test(t)) return res.status(404).send('Not found');
@@ -213,8 +229,8 @@ app.get('/api/branches', (req, res) => {
 });
 
 app.post('/api/join', limiter(20), json, (req, res) => {
-  const { name, phone, branch } = req.body || {};
-  const { customer, existing } = core.join({ name, phone, branch: String(branch || '') });
+  const { name, phone, branch, ref } = req.body || {};
+  const { customer, existing } = referrals.join({ name, phone, branch: String(branch || '') }, ref);
   if (existing) return res.status(409).json({ error: 'هاد الرقم مسجّل عنا من قبل. اطلب من الكاشير يبعتلك رابط بطاقتك على واتساب.', code: 'EXISTS' });
   res.status(201).json({ token: customer.token, cardUrl: `/c/${customer.token}` });
 });
@@ -227,7 +243,7 @@ function cardCustomer(req, res) {
 }
 app.get('/api/card/:token', cardLimiter, (req, res) => {
   const c = cardCustomer(req, res); if (!c) return;
-  res.set('Cache-Control', 'no-store').json({ ...publicCustomer(c), pendingRating: ratings.pending(c.id), pushEnabled: webpush.hasSub(c.id) });
+  res.set('Cache-Control', 'no-store').json({ ...publicCustomer(c), pendingRating: ratings.pending(c.id), referral: referrals.forCard(c), pushEnabled: webpush.hasSub(c.id) });
 });
 app.post('/api/card/:token/push', limiter(30), json, (req, res) => {
   const c = cardCustomer(req, res); if (!c) return;
@@ -340,7 +356,7 @@ staff.get('/lookup', (req, res) => {
 });
 staff.post('/stamp', (req, res) => {
   const { customerId, amount, count, force } = req.body || {};
-  const r = core.addStamp(Number(customerId), { staff: req.staff.name, branch: req.staff.branch, amount, count, force: !!force && req.staff.role === 'admin' });
+  const r = referrals.stamp(Number(customerId), { staff: req.staff.name, branch: req.staff.branch, amount, count, force: !!force && req.staff.role === 'admin' });
   res.json({ customer: staffCustomer(r.customer), eventId: r.eventId, completed: r.completed });
 });
 staff.post('/redeem', (req, res) => {
@@ -348,7 +364,7 @@ staff.post('/redeem', (req, res) => {
   res.json({ customer: staffCustomer(r.customer), eventId: r.eventId });
 });
 staff.post('/undo', (req, res) => {
-  const r = core.undo(Number((req.body || {}).eventId), { staff: req.staff.name, branch: req.staff.branch, admin: req.staff.role === 'admin' });
+  const r = referrals.undo(Number((req.body || {}).eventId), { staff: req.staff.name, branch: req.staff.branch, admin: req.staff.role === 'admin' });
   res.json({ customer: staffCustomer(r.customer) });
 });
 staff.post('/link-nfc', (req, res) => {
@@ -418,7 +434,7 @@ admin.get('/customers', (req, res) => {
 admin.get('/customers/:id', (req, res) => {
   const c = core.byId(Number(req.params.id));
   if (!c) return res.status(404).json({ error: 'مش موجود' });
-  res.json({ customer: staffCustomer(c), history: core.history(c.id, 100) });
+  res.json({ customer: staffCustomer(c), history: core.history(c.id, 100), referral: referrals.ofCustomer(c.id) });
 });
 admin.patch('/customers/:id', (req, res) => {
   const { name, phone, nfc, notes } = req.body || {};
@@ -444,6 +460,7 @@ admin.post('/promo', wrap(async (req, res) => {
   const result = await wallet.refreshAll({ promo: { header: s.storeName, body: settings.fill(text, s, null) } });
   res.json({ ok: true, result });
 }));
+admin.get('/referrals', (req, res) => res.json(referrals.report()));
 admin.get('/export.csv', (req, res) => {
   const s = settings.getAll();
   const rows = db.prepare('SELECT name, phone, code, stamps, rewards_available, total_stamps, rewards_redeemed, home_branch, created_at, last_visit FROM customers ORDER BY id').all()

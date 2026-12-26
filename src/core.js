@@ -174,6 +174,34 @@ function redeem(customerId, { staff = '', note = '', branch = '' } = {}) {
   })();
 }
 
+// «جيب صاحبك» stamps (see referrals.js). Not a visit, so they are outside the daily limit and the ratings.
+function giveReferralStamp(customerId, { note = '', branch = '' } = {}) {
+  const c = byId(customerId);
+  const v = settle({ ...c, stamps: c.stamps + 1, total_stamps: c.total_stamps + 1 }, settings.get('stampsRequired'));
+  saveCounters(c.id, v);
+  const eventId = logEvent(c, 'referral', { delta: 1, staff: 'تلقائي', note, snap: snapshot(c), branch });
+  const out = byId(c.id);
+  bus.emit('changed', out, { type: 'referral', completed: out.rewards_available > c.rewards_available });
+  return eventId;
+}
+// False when the stamp can't come back, because its gift was already used.
+function takeReferralStamp(eventId, note = '') {
+  const ev = db.prepare('SELECT * FROM events WHERE id=?').get(eventId);
+  const c = ev && !ev.undone && byId(ev.customer_id);
+  if (!c) return true;
+  if (c.stamps < 1 && c.rewards_available < 1) return false;
+  const latest = db.prepare('SELECT id FROM events WHERE customer_id=? AND undone=0 AND snapshot IS NOT NULL ORDER BY id DESC LIMIT 1').get(c.id);
+  const isLatest = latest.id === ev.id;
+  // Opening a full card gives its other stamps back.
+  const v = isLatest ? JSON.parse(ev.snapshot)
+    : { ...c, total_stamps: Math.max(0, c.total_stamps - 1), ...(c.stamps ? { stamps: c.stamps - 1 } : { stamps: settings.get('stampsRequired') - 1, rewards_available: c.rewards_available - 1 }) };
+  saveCounters(c.id, v);
+  db.prepare('UPDATE events SET undone=1 WHERE id=?').run(ev.id);
+  logEvent(c, 'unreferral', { delta: -1, staff: 'تلقائي', note, branch: ev.branch, snap: isLatest ? null : snapshot(c) });
+  bus.emit('changed', byId(c.id), { type: 'undo' });
+  return true;
+}
+
 // Undo a stamp/redeem: only the customer's latest active event, within the undo window (admins: any time).
 function undo(eventId, { staff = '', admin = false, branch = '' } = {}) {
   return db.transaction(() => {
@@ -330,5 +358,5 @@ function branchStats() {
 module.exports = {
   bus, AppError, normScan, normPhone, validPhone, cleanName,
   byId, bySerial, byToken, byPhone, findByScan, search,
-  join, addStamp, redeem, undo, adjust, updateProfile, remove, resettleAll, history, recentEvents, stats, logEvent,
+  join, addStamp, giveReferralStamp, takeReferralStamp, redeem, undo, adjust, updateProfile, remove, resettleAll, history, recentEvents, stats, logEvent,
 };

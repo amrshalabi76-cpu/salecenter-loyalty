@@ -341,6 +341,145 @@ test('gift: the stamp on a gift sale can be switched off', async () => {
   await admin.put('/api/admin/store-link/gift-stamp').send({ on: true }).expect(200);
 });
 
+// ---------- «جيب صاحبك» ----------
+const codeOf = c => require('../src/referrals').codeOf(core.byId(c.id));
+const friendOf = async c => {
+  const phone = `059${phoneNo++}`;
+  await request(app).post('/api/join').send({ name: 'صاحب جديد', phone, ref: codeOf(c) }).expect(201);
+  const f = core.byPhone(phone);
+  db.prepare('UPDATE referrals SET created_at=? WHERE friend_id=?').run(new Date(Date.now() - 2 * 864e5).toISOString(), f.id); // signed up two days ago
+  return f;
+};
+const ref = f => db.prepare('SELECT * FROM referrals WHERE friend_id=?').get(f.id);
+const myCard = async c => (await request(app).get(`/api/card/${c.token}`).expect(200)).body;
+
+test('friend: the link says who sent it, without the phone or the card, and a bad link is the plain sign-up', async () => {
+  const a = core.join({ name: 'سارة <b>أحمد', phone: `059${phoneNo++}` }).customer;
+  const r = (await myCard(a)).referral;
+  const link_ = r.url.replace('https://loyalty.test', '');
+  assert.match(link_, /^\/j\/[a-z0-9]{8}$/); assert.ok(r.message.includes(r.url));
+  assert.equal((await myCard(a)).referral.url, r.url);
+  const html = (await request(app).get(link_).expect(200).expect('X-Robots-Tag', /noindex/)).text;
+  const inv = (await request(app).get(`/api/invite/${link_.slice(3)}`).expect(200)).body;
+  assert.equal(inv.name, 'سارة');
+  for (const t of [html, JSON.stringify(inv), r.message]) assert.ok(!t.includes(a.phone) && !t.includes(a.token) && !t.includes(a.code));
+  assert.match(html, /og:title" content="[^"]*سارة"/);
+  await request(app).get('/j/zzzzzzzz').expect(302).expect('Location', '/join');
+  await request(app).get('/api/invite/zzzzzzzz').expect(404);
+});
+
+test('friend: one stamp each after the first invoice of the minimum, once, on top of the usual stamps', async () => {
+  const a = member(), f = await friendOf(a);
+  assert.deepEqual((await myCard(a)).referral.friends, [{ name: 'صاحب', bought: false, stamped: false }]);
+  assert.equal((await myCard(f)).referral.broughtBy, 'زبون');
+  sale(800, f.phone, 199); await link.runNow();
+  assert.deepEqual([stamps(a), stamps(f)], [1, 1]);
+  sale(801, f.phone, 200); await link.runNow(all); await link.runNow(all);
+  assert.deepEqual([stamps(a), stamps(f)], [2, 3]);
+  sale(802, f.phone, 500); await link.runNow(all);
+  assert.deepEqual([stamps(a), stamps(f)], [2, 3]);
+  const b = (await myCard(a));
+  assert.deepEqual(b.referral.friends, [{ name: 'صاحب', bought: true, stamped: true }]);
+  assert.equal(b.pendingRating, null, 'the friend stamp is not a visit to rate');
+  sale(803, a.phone, 300); await link.runNow();
+  assert.equal(stamps(a), 3, 'and it does not use up the daily stamp');
+  const rep = (await admin.get('/api/admin/referrals').expect(200)).body;
+  assert.equal(rep.rows.find(r => r.friend_id === f.id).referrer_id, a.id);
+  await request(app).get('/api/admin/referrals').expect(401);
+});
+
+test('friend: a number that already has a card, the own number and a second link never count', async () => {
+  const a = member(), b = member(), f = await friendOf(a);
+  for (const [c, by] of [[b, a], [a, a], [f, b]]) await request(app).post('/api/join').send({ name: 'صاحب', phone: c.phone, ref: codeOf(by) }).expect(409);
+  assert.equal(ref(b), undefined); assert.equal(ref(a), undefined); assert.equal(ref(f).referrer_id, a.id);
+});
+
+test('friend: an invoice from before signing up does not count, the next one does', async () => {
+  const a = member(), phone = `059${phoneNo++}`;
+  sale(810, phone, 300); await link.runNow();
+  await request(app).post('/api/join').send({ name: 'صاحب', phone, ref: codeOf(a) }).expect(201);
+  await new Promise(ok => setTimeout(ok, 30));
+  const f = core.byPhone(phone);
+  assert.equal(st(810), 'stamped'); assert.deepEqual([stamps(a), stamps(f)], [1, 2]);
+  sale(811, phone, 300, 1, { when: 'أمس 12:00' }); await link.runNow();
+  assert.equal(ref(f).status, 'waiting');
+  const at = new Date(Date.now() + 60e3).toLocaleTimeString('en-GB', { timeZone: 'Asia/Hebron' }).slice(0, 5);
+  sale(812, phone, 300, 1, { when: `اليوم ${at}` }); await link.runNow();
+  assert.equal(st(812), 'already'); assert.deepEqual([stamps(a), stamps(f)], [2, 3]);
+});
+
+test('friend: a deleted or reduced sale takes both stamps back, and a later sale pays again', async () => {
+  const a = member(), f = await friendOf(a), b = member(), g = await friendOf(b);
+  sale(820, f.phone, 300); sale(821, g.phone, 300); sale(822, '', 5); await link.runNow(all);
+  assert.deepEqual([a, f, b, g].map(stamps), [2, 3, 2, 3]);
+  core.adjust(b.id, { stamps: 4 }); // activity after the friend stamp
+  drop(820); store.sales[1].find(s => s.id === 821).amount = 50;
+  await link.runNow(all);
+  assert.deepEqual([a, f, b, g].map(stamps), [2, 3, 4, 3], 'one missing read is not enough');
+  await link.runNow(all); await link.runNow(all);
+  assert.deepEqual([a, f, b, g].map(stamps), [1, 1, 3, 1]);
+  assert.equal(ref(f).status, 'waiting');
+  sale(823, f.phone, 300); await link.runNow(all);
+  assert.deepEqual([a, f].map(stamps), [2, 3]);
+});
+
+test('friend: raising the minimum later takes nothing back', async () => {
+  const a = member(), f = await friendOf(a);
+  sale(825, f.phone, 220); await link.runNow(all);
+  settings.update({ referralMinPurchase: 300 });
+  await link.runNow(all); await link.runNow(all);
+  assert.deepEqual([a, f].map(stamps), [2, 3]);
+  settings.update({ referralMinPurchase: 200 });
+});
+
+test('friend: the stamp that fills a card makes a gift; it comes back too, unless the gift was used', async () => {
+  const a = member(), f = await friendOf(a), b = member(), g = await friendOf(b);
+  core.adjust(a.id, { stamps: 5 }); core.adjust(b.id, { stamps: 5 });
+  sale(830, f.phone, 300); sale(831, g.phone, 300); sale(832, '', 5); await link.runNow(all);
+  assert.deepEqual([card(a), card(b)], [[0, 1, 0], [0, 1, 0]]);
+  sale(833, b.phone, 150, 1, { off: 100 }); await link.runNow(all); // the next sale can use it
+  assert.deepEqual([gift(833), card(b)], ['redeemed', [0, 0, 1]]);
+  drop(830, 831); await link.runNow(all); await link.runNow(all);
+  assert.deepEqual([card(a), card(b)], [[5, 0, 0], [0, 0, 1]]);
+  assert.deepEqual([ref(f).status, ref(g).status], ['waiting', 'review']);
+  assert.equal(stamps(g), 1);
+});
+
+test('friend: at the month limit the friend still gets a stamp, the customer does not', async () => {
+  settings.update({ referralMaxPerMonth: 2 });
+  const a = member(), fs3 = [await friendOf(a), await friendOf(a), await friendOf(a)];
+  fs3.forEach((f, i) => sale(840 + i, f.phone, 300)); await link.runNow(all);
+  assert.deepEqual([stamps(a), ...fs3.map(stamps)], [3, 3, 3, 3]);
+  assert.equal((await myCard(a)).referral.full, true);
+  db.prepare('UPDATE referrals SET done_at=? WHERE referrer_id=?').run(new Date(Date.now() - 32 * 864e5).toISOString(), a.id);
+  assert.equal((await myCard(a)).referral.full, false);
+  settings.update({ referralMaxPerMonth: 5 });
+});
+
+test('friend: a stamp by hand counts too, once with its store sale, and undoing it takes both back', async () => {
+  const a = member(), f = await friendOf(a), b = member(), g = await friendOf(b);
+  const hand = (c, amount) => admin.post('/api/cashier/stamp').send({ customerId: c.id, amount }).expect(200);
+  const r = (await hand(f, 250)).body;
+  assert.equal(r.customer.stamps, 3); assert.equal(stamps(a), 2);
+  await admin.post('/api/cashier/undo').send({ eventId: r.eventId }).expect(200);
+  assert.deepEqual([a, f].map(stamps), [1, 1]); assert.equal(ref(f).status, 'waiting');
+  await hand(g, 250);
+  sale(850, g.phone, 250); sale(851, '', 5); await link.runNow(all);
+  assert.deepEqual([st(850), stamps(b), stamps(g)], ['already', 2, 3]);
+  drop(850); await link.runNow(all); await link.runNow(all);
+  assert.deepEqual([b, g].map(stamps), [1, 2]);
+});
+
+test('friend: switched off, there is no button, no link and no stamp', async () => {
+  const a = member(), f = await friendOf(a), code = codeOf(a);
+  await admin.put('/api/admin/settings').send({ referralOn: 'false' }).expect(200);
+  assert.equal((await myCard(a)).referral, null);
+  await request(app).get(`/j/${code}`).expect(302);
+  sale(860, f.phone, 300); await link.runNow();
+  assert.deepEqual([a, f].map(stamps), [1, 2]);
+  await admin.put('/api/admin/settings').send({ referralOn: 'true' }).expect(200);
+});
+
 test('off stops it, sales made while off never count, disconnect forgets the password', async () => {
   const a = member();
   await mode('off').expect(200);

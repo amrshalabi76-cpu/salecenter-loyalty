@@ -92,11 +92,30 @@
     $('#rate').classList.add('hidden'); rateStage = 'done';
   });
 
+  function renderFriend(f) {
+    $('#friend').classList.toggle('hidden', !f);
+    $('#brought').classList.toggle('hidden', !(f && f.waiting));
+    if (!f) return;
+    const invoice = f.minPurchase > 0 ? `أول فاتورة بـ ${f.minPurchase} ₪ أو أكثر` : 'أول فاتورة';
+    $('#brought').textContent = `بعد ${invoice}، بينزلك ختم زيادة${f.broughtBy ? `، وختم لـ ${f.broughtBy}` : ''}.`;
+    $('#friendSend').href = `https://wa.me/?text=${encodeURIComponent(f.message)}`;
+    $('#friendRule').textContent = f.full
+      ? `أخذت ختم عن ${f.month} أصحاب هالشهر، وهاد الحد. صاحبك الجديد بياخد ختمه، وأختامك بترجع من أول الشهر الجاي.`
+      : `بعد ${invoice} لصاحبك.${f.maxPerMonth > 0 ? ` لحد ${f.maxPerMonth} أصحاب بالشهر.` : ''}`;
+    $('#friends').classList.toggle('hidden', !f.friends.length);
+    $('#friends').innerHTML = f.friends.map(x => `<li><b>${esc(x.name)}</b><span class="${x.stamped ? 'yes' : 'mut'}">${x.stamped ? '✓ نزل ختمك' : x.bought ? 'اشترى' : 'مسجّل، باقي أول فاتورة'}</span></li>`).join('');
+  }
+  $('#friendCopy').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(last.referral.url); toast('انتسخ رابطك ✓'); }
+    catch { toast('ما زبط النسخ. ابعته من زر «ابعت لصاحبك».', 'bad', 4000); }
+  });
+
   function show(d) {
     $('#loading').classList.add('hidden');
     $('#main').classList.remove('hidden');
     renderRate(d);
     renderInstall(d);
+    renderFriend(d.referral);
     const ready = d.rewardsAvailable > 0;
     $('#count').textContent = `${d.stamps}/${d.required}`;
     renderDots($('#dots'), d.stamps, d.required, ready);

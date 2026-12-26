@@ -31,14 +31,17 @@ async function flush() {
     const remaining = Math.max(0, s.stampsRequired - c.stamps);
     const stampText = `معك ${c.stamps} من ${s.stampsRequired} أختام${remaining ? `، باقيلك ${remaining} للهدية 🎁` : ''}. شكراً لزيارتك 🧡`;
     // Undo and manual changes clear the last message, so the back of the card never shows an old count.
+    const friendText = `نزلك ختم من «جيب صاحبك» 🧡 معك ${c.stamps} من ${s.stampsRequired} أختام${remaining ? `، باقيلك ${remaining} للهدية 🎁` : ''}.`;
     const note = info.completed ? settings.fill(s.rewardReadyMessage, s, c)
       : info.type === 'stamp' ? `انضافلك ختم ✓ ${stampText}`
+      : info.type === 'referral' ? friendText
       : info.type === 'redeem' ? 'استلمت هديتك 🎁 شكراً إلك!' : '';
     hosted.enqueue(c.serial, { note, urgent: true });
     try {
       // Home-screen card (Web Push)
       if (info.completed) await webpush.toCustomer(c, 'هديتك جاهزة! 🎁', settings.fill(s.rewardReadyMessage, s, c));
       else if (info.type === 'stamp') await webpush.toCustomer(c, 'انضافلك ختم ✓', stampText);
+      else if (info.type === 'referral') await webpush.toCustomer(c, 'ختم إلك وختم لصاحبك ✓', friendText);
       else if (info.type === 'redeem') await webpush.toCustomer(c, 'استلمت هديتك 🎁', 'شكراً إلك! بلّش جمّع أختام من جديد 🧡');
     } catch (e) { console.warn('[wallet] webpush', e.message); }
     try {

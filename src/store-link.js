@@ -10,6 +10,7 @@ const config = require('./config');
 const db = require('./db');
 const settings = require('./settings');
 const core = require('./core');
+const referrals = require('./referrals');
 
 const BASE = new URL(process.env.STORE_ADMIN_URL || 'https://www.salecenter.ps/admin/');
 const FILE = path.join(config.dataDir, 'certs', 'store-link.json');
@@ -260,9 +261,10 @@ const setGift = (row, v) => db.prepare('UPDATE store_sales SET gift=@gift, gift_
 // The gift counts from the sale after the one that filled the card.
 function giftBefore(c, row) {
   if (c.rewards_available !== 1) return c.rewards_available > 1;
-  const filled = db.prepare("SELECT id, created_at FROM events WHERE customer_id=? AND undone=0 AND type='stamp' AND json_extract(snapshot,'$.rewards_available')=0 ORDER BY id DESC LIMIT 1").get(c.id);
+  const filled = db.prepare("SELECT id, created_at FROM events WHERE customer_id=? AND undone=0 AND type IN ('stamp','referral') AND json_extract(snapshot,'$.rewards_available')=0 ORDER BY id DESC LIMIT 1").get(c.id);
   if (!filled) return true;
-  const by = db.prepare('SELECT kind, id FROM store_sales WHERE event_id=?').get(filled.id);
+  const by = db.prepare('SELECT kind, id FROM store_sales WHERE event_id=?').get(filled.id)
+    || db.prepare('SELECT sale_kind AS kind, sale_id AS id FROM referrals WHERE sale_id IS NOT NULL AND (friend_event=@id OR referrer_event=@id)').get({ id: filled.id });
   if (by && by.kind === row.kind) return by.id < row.id;
   return localMinute(Date.parse(filled.created_at) + (by ? 0 : GIFT_EARLY_MS)) < `${row.day} ${row.sale_time || '23:59'}`;
 }
@@ -314,10 +316,14 @@ const settleGift = db.transaction((row, discount, m) => {
 
 const settleSale = db.transaction((sale, m) => {
   const s = settings.getAll();
-  const { gifted, ...row } = { ...sale, mode: m };
+  const { gifted, time, ...row } = { ...sale, mode: m };
   const c = sale.phone ? core.byPhone(sale.phone) : null;
   if (c) row.customer_id = c.id;
-  const finish = status => { put({ ...row, status }); return status; };
+  const finish = status => {
+    put({ ...row, status });
+    if (c && m === 'live' && !sale.wholesale) referrals.storeSale(c.id, { kind: sale.kind, id: sale.id, amount: sale.amount, day: sale.day, time, seenAt: sale.seen_at, branch: getState('branches', {})[sale.warehouse] || '' });
+    return status;
+  };
   if (sale.wholesale) return finish('wholesale');
   if (sale.amount < (s.minPurchase || 0)) return finish('below');
   if (sale.gifted && !getState('giftStamp', true)) return finish('gift_sale');
@@ -342,12 +348,12 @@ const EDITABLE = ['below', 'no_phone', 'no_card', 'would'];
 async function takePos(r, w, m) {
   const old = saved('pos', r.id);
   const key = `${r.amount}|${r.phone}`;
-  const sale = { kind: 'pos', id: r.id, warehouse: w, amount: r.amount, phone: r.phone, day: saleDay(r.when) };
+  const sale = { kind: 'pos', id: r.id, warehouse: w, amount: r.amount, phone: r.phone, day: saleDay(r.when), time: r.when && /\d:\d{2}/.test(r.when) ? saleTime(r.when) : '' };
   if (!old) {
     const off = await saleDiscount(r.id);
     return db.transaction(() => {
       // The gift is settled first, so a sale can't use the gift that its own stamp completes.
-      put({ ...sale, mode: m, status: 'review' });
+      { const { time, ...row } = sale; put({ ...row, mode: m, status: 'review' }); }
       db.prepare("UPDATE store_sales SET sale_time=?, read_key=? WHERE kind='pos' AND id=?").run(saleTime(r.when), key, r.id);
       settleGift(saved('pos', r.id), off, m);
       const { gift, gift_customer: who } = saved('pos', r.id);
@@ -428,13 +434,17 @@ function takeBack(row) {
 // Stamped sales that were deleted, returned or edited below the minimum. Two passes must agree.
 async function sweep(orders) {
   const since = Date.now() - CHECK_DAYS * DAY;
-  const watch = kind => db.prepare("SELECT * FROM store_sales WHERE kind=? AND (status='stamped' OR gift='redeemed') AND seen_at>=? ORDER BY id").all(kind, since);
+  const watch = kind => db.prepare("SELECT * FROM store_sales WHERE kind=? AND (status='stamped' OR gift='redeemed' OR EXISTS (SELECT 1 FROM referrals f WHERE f.sale_kind=kind AND f.sale_id=store_sales.id AND f.status='done')) AND seen_at>=? ORDER BY id").all(kind, since);
   const min = settings.get('minPurchase') || 0;
   const gone = [];
   const judge = (row, now, covered) => {
     if (!covered) return;
-    if (now && !(row.kind === 'pos' && row.status === 'stamped' && now.amount < min)) { if (row.missing) db.prepare('UPDATE store_sales SET missing=0 WHERE kind=? AND id=?').run(row.kind, row.id); return; }
-    gone.push({ ...row, vanished: !now });
+    const less = limit => !now || (row.kind === 'pos' && now.amount < limit);
+    const stamp = row.status === 'stamped' && less(min);
+    const paid = referrals.bySale(row.kind, row.id);
+    const friend = !!paid && less(Math.min(settings.get('referralMinPurchase') || 0, paid.amount)); // raising the minimum later takes nothing back
+    if (now && !stamp && !friend) { if (row.missing) db.prepare('UPDATE store_sales SET missing=0 WHERE kind=? AND id=?').run(row.kind, row.id); return; }
+    gone.push({ ...row, vanished: !now, stamp, friend });
   };
   for (const w of getState('warehouses', [])) {
     const rows = watch('pos').filter(r => r.warehouse === w.id);
@@ -455,7 +465,8 @@ async function sweep(orders) {
   if (gone.length > MAX_REVERSALS) throw new LinkError('layout', `${gone.length} فواتير اختفت مرة وحدة من المتجر، فما رجّعنا أي ختم`);
   for (const r of gone) {
     if (r.missing) db.transaction(() => {
-      if (r.status === 'stamped') takeBack(r);
+      if (r.friend) referrals.saleGone(r.kind, r.id); // before the sale's own stamp, which came first
+      if (r.stamp) takeBack(r);
       if (r.vanished && r.gift === 'redeemed') returnGift(r);
     })();
     else db.prepare('UPDATE store_sales SET missing=1 WHERE kind=? AND id=?').run(r.kind, r.id);

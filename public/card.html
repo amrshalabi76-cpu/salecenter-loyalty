@@ -53,6 +53,18 @@
   .install .x{all:unset;cursor:pointer;float:left;color:#A9ACB3;font-size:13px;text-decoration:underline}
   .notify{display:flex;align-items:center;gap:10px;justify-content:space-between;background:var(--char2);border-radius:16px;padding:14px;margin-top:16px}
   .notify p{margin:0;font-size:14px}
+  .friend{margin-top:16px;text-align:center}
+  .friend .send{height:60px;border-radius:30px;font-size:22px}
+  .friend .send svg{width:26px;height:26px}
+  .friend .deal{margin:8px 0 0;font-size:17px;font-weight:700}
+  .friend .rule{margin:2px 0 0;font-size:14px}
+  .friend .copy{all:unset;cursor:pointer;padding:12px;font-size:14px;color:#A9ACB3;text-decoration:underline}
+  .friend .copy:focus-visible{outline:3px solid var(--or);border-radius:8px}
+  .friends{list-style:none;margin:4px 0 0;padding:4px 16px;background:var(--char2);border-radius:16px;text-align:start}
+  .friends li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;font-size:15px}
+  .friends li+li{border-top:1px solid var(--char3)}
+  .friends .yes{color:var(--or);font-weight:700}
+  .brought{background:var(--or);color:var(--ink);border-radius:16px;padding:14px 16px;margin-bottom:16px;font-weight:700;font-size:15.5px}
   .gbtn{display:flex;align-items:center;justify-content:center;gap:8px;background:#fff;color:#202124;border:1.5px solid #dadce0;border-radius:14px;height:52px;font-weight:700;text-decoration:none;margin-top:12px}
 </style>
 </head>
@@ -86,6 +98,7 @@
       </div>
       <div id="rateDone" class="hidden"><h3>وصلتنا رسالتك، شكراً 🙏</h3><p>رح نتواصل معك إذا لزم.</p></div>
     </div>
+    <div class="brought hidden" id="brought"></div>
     <div class="pass" aria-label="بطاقة الولاء">
       <div class="pass-top">
         <img src="/assets/logo-h-orange.png" alt="Sale Center">
@@ -102,6 +115,17 @@
         <div class="code num ltr" id="code"></div>
         <div class="mut" style="font-size:13px;color:var(--mut)">اعرض هاد الكود للكاشير</div>
       </div>
+    </div>
+
+    <div class="friend hidden" id="friend">
+      <a class="btn block send" id="friendSend" href="#" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8.5 8.5 0 0 1-12.6 7.4L3.5 21l1.6-4.7A8.5 8.5 0 1 1 21 12z"/></svg>
+        ابعت لصاحبك
+      </a>
+      <p class="deal">ختم إلك وختم إله</p>
+      <p class="rule mut" id="friendRule"></p>
+      <button type="button" class="copy" id="friendCopy">انسخ رابطك</button>
+      <ul class="friends hidden" id="friends"></ul>
     </div>
 
     <div id="wallets" style="display:flex;flex-direction:column;gap:10px;margin-top:16px">

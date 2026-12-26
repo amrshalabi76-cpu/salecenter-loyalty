@@ -21,7 +21,7 @@
   $('#logout').addEventListener('click', async () => { await api('/api/logout', { method: 'POST', body: {} }); location.reload(); });
 
   // ---------- nav ----------
-  const loaders = { ratings: loadRatings, home: loadHome, customers: () => loadCustomers(true), log: loadLog, store: loadStore, setup: loadSetup, rewards: preview };
+  const loaders = { friends: loadFriends, ratings: loadRatings, home: loadHome, customers: () => loadCustomers(true), log: loadLog, store: loadStore, setup: loadSetup, rewards: preview };
   function go(tab) {
     if (!$(`[data-view="${tab}"]`)) tab = 'home';
     $$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
@@ -36,7 +36,7 @@
 
   // ---------- forms ----------
   const FORM_KEYS = {
-    rewardForm: ['rewardTitle', 'rewardValue', 'stampsRequired', 'rewardDescription', 'rewardMinPurchase', 'minPurchase', 'stampsPerVisit', 'maxStampsPerDay', 'signupBonus', 'undoMinutes'],
+    rewardForm: ['rewardTitle', 'rewardValue', 'stampsRequired', 'rewardDescription', 'rewardMinPurchase', 'minPurchase', 'stampsPerVisit', 'maxStampsPerDay', 'signupBonus', 'undoMinutes', 'referralOn', 'referralMinPurchase', 'referralMaxPerMonth'],
     msgForm: ['nearbyMessage', 'rewardReadyMessage', 'terms'],
     storeForm: ['storeName', 'programName', 'phone', 'whatsapp', 'website', 'instagram', 'address'],
   };
@@ -434,7 +434,7 @@
     dc = r.customer;
     $('#dName').textContent = dc.name;
     renderDots($('#dDots'), dc.stamps, S.stampsRequired, false);
-    $('#dStatus').textContent = `${dc.stamps}/${S.stampsRequired} أختام · ${dc.rewards_available} هدايا جاهزة · ${dc.rewards_redeemed} مستلمة · سجّل ${fmtDay(dc.created_at)}`;
+    $('#dStatus').textContent = `${dc.stamps}/${S.stampsRequired} أختام · ${dc.rewards_available} هدايا جاهزة · ${dc.rewards_redeemed} مستلمة · سجّل ${fmtDay(dc.created_at)}${r.referral.broughtBy ? ` · جابه ${r.referral.broughtBy}` : ''}${r.referral.joined ? ` · جاب ${r.referral.joined} (اشترى منهم ${r.referral.bought})` : ''}`;
     const msg = `أهلاً ${dc.name} 👋\nهاي بطاقة الولاء تبعتك من سيل سنتر:\n${dc.card_url}`;
     $('#dWa').href = `https://wa.me/${dc.phone.replace(/^0/, '970')}?text=${encodeURIComponent(msg)}`;
     $('#dCard').href = dc.card_url;
@@ -466,6 +466,28 @@
     try { await api(`/api/admin/customers/${dc.id}`, { method: 'DELETE', body: {} }); $('#custDlg').close(); toast('انحذف'); }
     catch (err) { toast(err.message, 'bad'); }
   });
+
+  // ---------- friends ----------
+  async function loadFriends() {
+    const r = await api('/api/admin/referrals');
+    const tile = (k, v, sub, accent) => `<div class="tile ${accent ? 'accent' : ''}"><div class="k">${k}</div><div class="v">${v}</div>${sub ? `<div class="s">${sub}</div>` : ''}</div>`;
+    const cust = (id, name) => (id ? `<a href="#customers" data-cid="${id}">${esc(name || '')}</a>` : '—');
+    $('#frHow').textContent = S.referralOn
+      ? `الزبون بيبعت رابطه لصاحبه. بعد أول فاتورة للصاحب${S.referralMinPurchase > 0 ? ` بـ ${S.referralMinPurchase} ₪ أو أكثر` : ''}، بينزل ختم لكل واحد${S.referralMaxPerMonth > 0 ? `، لحد ${S.referralMaxPerMonth} أصحاب بالشهر` : ''}. بتغيّرها من «الجوائز والقواعد».`
+      : 'الزر مطفي هلأ وما بيظهر للزبائن. بتشغّله من «الجوائز والقواعد».';
+    $('#frTiles').innerHTML = [
+      tile('أصحاب سجّلوا', r.joined, 'من رابط زبون', true),
+      tile('منهم اشتروا', r.bought, 'ونزلت أختامهم'),
+      tile('أول فواتيرهم', `${r.sales} ₪`, 'المجموع'),
+      ...(r.review ? [tile('بدها مراجعة', r.review, 'البيعة انحذفت والختم مستعمل')] : []),
+    ].join('');
+    $('#frTop').innerHTML = r.top.map(t => `<tr><td>${cust(t.id, t.name)}</td><td class="ltr num" style="text-align:right">${esc(t.phone)}</td><td class="num">${t.joined}</td><td class="num">${t.bought}</td></tr>`).join('') || '<tr><td colspan="4" class="mut">لسا ما في</td></tr>';
+    $('#frRows').innerHTML = r.rows.map(x => {
+      const result = x.status === 'waiting' ? '<span class="mut">باقي أول فاتورة</span>' : x.status === 'review' ? '⚠ البيعة انحذفت، والختم صار هدية مستعملة' : x.referrer_event ? '✓ ختم لكل واحد' : x.referrer_id ? '✓ ختم للصاحب بس (وصل حد الشهر)' : '✓ ختم للصاحب بس';
+      return `<tr><td>${cust(x.friend_id, x.friend)}</td><td class="ltr num" style="text-align:right">${esc(x.friend_phone)}</td><td>${x.referrer_id ? cust(x.referrer_id, x.referrer) : 'زبون محذوف'}</td><td class="mut">${fmtDate(x.created_at)}</td><td class="num">${x.amount != null ? `${x.amount} ₪${x.sale_id ? ` <span class="mut">#${x.sale_id}</span>` : ''}` : ''}</td><td>${result}</td></tr>`;
+    }).join('') || '<tr><td colspan="6" class="mut">لسا ما في حدا سجّل من رابط زبون</td></tr>';
+  }
+  $('[data-view="friends"]').addEventListener('click', e => { const a = e.target.closest('a[data-cid]'); if (a) { e.preventDefault(); openCustomer(Number(a.dataset.cid)); } });
 
   // ---------- ratings ----------
   const starsTxt = n => '★'.repeat(n) + '☆'.repeat(5 - n);

@@ -19,6 +19,10 @@ const DEFAULTS = {
   stampsPerVisit: 1,
   maxStampsPerDay: 1,           // anti-abuse: how many stamps one customer can get per day (0 = no limit)
   signupBonus: 1,               // stamps given on joining
+  // «جيب صاحبك»: one stamp for the customer and one for the friend
+  referralOn: true,
+  referralMinPurchase: 200,     // the friend's first invoice (₪) that gives the two stamps, 0 = any purchase
+  referralMaxPerMonth: 5,       // friends one customer gets a stamp for in a month, 0 = no limit
   undoMinutes: 10,              // cashier can undo a stamp/redeem within N minutes
 
   // Wallet texts
@@ -75,10 +79,12 @@ function update(patch) {
     switch (k) {
       case 'stampsRequired': next[k] = Math.round(num(v, 2, 12, cur[k])); break;
       case 'rewardValue': next[k] = num(v, 0, 100000, cur[k]); break;
-      case 'rewardMinPurchase':
+      case 'rewardMinPurchase': case 'referralMinPurchase':
       case 'minPurchase': next[k] = num(v, 0, 100000, cur[k]); break;
       case 'stampsPerVisit': next[k] = Math.round(num(v, 1, 5, cur[k])); break;
       case 'maxStampsPerDay': next[k] = Math.round(num(v, 0, 20, cur[k])); break;
+      case 'referralOn': next[k] = v === true || v === 'true'; break;
+      case 'referralMaxPerMonth': next[k] = Math.round(num(v, 0, 1000, cur[k])); break;
       case 'signupBonus': next[k] = Math.round(num(v, 0, 5, cur[k])); break;
       case 'undoMinutes': next[k] = Math.round(num(v, 0, 1440, cur[k])); break;
       case 'programName': case 'storeName': case 'rewardTitle':
